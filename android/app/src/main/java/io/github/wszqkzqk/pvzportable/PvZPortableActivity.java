@@ -22,16 +22,22 @@
 package io.github.wszqkzqk.pvzportable;
 
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -59,6 +65,7 @@ public class PvZPortableActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         hideSystemUI();
         setupImeLayoutAdjustment();
+        setupCustomFloatingButton();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mBackCallback = this::dispatchBackToSdl;
@@ -87,6 +94,85 @@ public class PvZPortableActivity extends SDLActivity {
             mBackCallback = null;
         }
         super.onDestroy();
+    }
+
+    private void setupCustomFloatingButton() {
+        if (mLayout == null) return;
+        final float density = getResources().getDisplayMetrics().density;
+        final int padH = Math.round(10 * density);
+        final int padV = Math.round(6 * density);
+
+        TextView btn = new TextView(this);
+        btn.setText("⚙ 自定义");
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(padH, padV, padH, padV);
+        btn.setAlpha(0.82f);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xCC1B5E20);
+        bg.setCornerRadius(16 * density);
+        bg.setStroke(Math.round(1 * density), 0xCCA5D6A7);
+        btn.setBackground(bg);
+        btn.setElevation(8 * density);
+
+        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT,
+            RelativeLayout.LayoutParams.WRAP_CONTENT
+        );
+        lp.addRule(RelativeLayout.ALIGN_PARENT_END);
+        lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        lp.setMargins(0, 0, Math.round(14 * density), Math.round(14 * density));
+
+        final float touchSlop = 8 * density;
+        btn.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private float dX, dY;
+            private boolean dragging = false;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = event.getRawX();
+                        downRawY = event.getRawY();
+                        dX = v.getX() - downRawX;
+                        dY = v.getY() - downRawY;
+                        dragging = false;
+                        v.setAlpha(1.0f);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(event.getRawX() - downRawX);
+                        float dy = Math.abs(event.getRawY() - downRawY);
+                        if (!dragging && (dx > touchSlop || dy > touchSlop)) {
+                            dragging = true;
+                        }
+                        if (dragging && mLayout != null) {
+                            float maxX = Math.max(0f, mLayout.getWidth() - v.getWidth());
+                            float maxY = Math.max(0f, mLayout.getHeight() - v.getHeight());
+                            float nx = Math.max(0f, Math.min(maxX, event.getRawX() + dX));
+                            float ny = Math.max(0f, Math.min(maxY, event.getRawY() + dY));
+                            v.setX(nx);
+                            v.setY(ny);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        v.setAlpha(0.82f);
+                        if (!dragging) {
+                            CustomSettingsDialog.show(PvZPortableActivity.this, true, PvZPortableActivity.this::hideSystemUI);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(0.82f);
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+
+        mLayout.addView(btn, lp);
     }
 
     private void dispatchBackToSdl() {

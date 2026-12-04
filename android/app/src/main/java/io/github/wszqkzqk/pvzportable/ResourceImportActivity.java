@@ -65,6 +65,7 @@ public class ResourceImportActivity extends AppCompatActivity {
     private Button btnExportSave;
     private Button btnImportSaveZip;
     private Button btnImportSaveDir;
+    private Button btnCustomSettings;
     private Button btnLaunchGame;
 
     private final ActivityResultLauncher<String[]> zipPicker =
@@ -113,6 +114,7 @@ public class ResourceImportActivity extends AppCompatActivity {
         btnExportSave = findViewById(R.id.btn_export_save);
         btnImportSaveZip = findViewById(R.id.btn_import_save_zip);
         btnImportSaveDir = findViewById(R.id.btn_import_save_dir);
+        btnCustomSettings = findViewById(R.id.btn_custom_settings);
         btnLaunchGame = findViewById(R.id.btn_launch_game);
 
         btnPickZip.setOnClickListener(v ->
@@ -129,6 +131,9 @@ public class ResourceImportActivity extends AppCompatActivity {
         );
         btnImportSaveDir.setOnClickListener(v ->
             saveDirImporter.launch(null)
+        );
+        btnCustomSettings.setOnClickListener(v ->
+            CustomSettingsDialog.show(this, false, null)
         );
         btnLaunchGame.setOnClickListener(v -> launchGame());
 

@@ -73,6 +73,7 @@ public:
 	int32_t                 mCobTargetRow;
 	ZombieID                mTargetZombieID;
 	int32_t                 mLastPortalX;
+	SeedType                mSourceSeedType = SeedType::SEED_NONE;
 
 public:
 	Projectile();

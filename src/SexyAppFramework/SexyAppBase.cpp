@@ -36,6 +36,7 @@
 #include <cinttypes>
 #include <cstdlib>
 #include <cstring>
+#include "Custom/CustomConfig.h"
 #include <chrono>
 #include <charconv>
 #include <filesystem>
@@ -3289,6 +3290,7 @@ void SexyAppBase::Init()
 	}
 
 	ReadFromRegistry();
+	PvzCustom::LoadCustomConfigFromDisk(GetAppDataFolder());
 
 	if (!mPlayingDemoBuffer) // demo playback restores mRandSeed from the demo file
 	{

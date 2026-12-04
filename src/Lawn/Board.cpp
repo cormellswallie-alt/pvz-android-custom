@@ -36,6 +36,7 @@
 #include "System/PoolEffect.h"
 #include "System/TypingCheck.h"
 #include "Widget/StoreScreen.h"
+#include "../Custom/CustomConfig.h"
 #include "Widget/AwardScreen.h"
 #include "../PvzpLib/Trail.h"
 #include "Widget/ChallengeScreen.h"
@@ -611,6 +612,11 @@ void Board::PickZombieWaves()
 			mNumWaves = 40;
 	}
 
+	if (mNumWaves > 0)
+	{
+		mNumWaves = PvzCustom::GetEffectiveWaveCount(mNumWaves, MAX_ZOMBIE_WAVES);
+	}
+
 	ZombiePicker aZombiePicker;
 	ZombiePickerInit(&aZombiePicker);
 	ZombieType aIntroZombieType = GetIntroducedZombieType();
@@ -687,6 +693,8 @@ void Board::PickZombieWaves()
 		{
 			aZombiePoints *= 2;
 		}
+
+		aZombiePoints = PvzCustom::GetEffectiveWavePoints(aZombiePoints);
 
 		// Newly introduced zombies have fixed spawns in specific waves
 		if (aIntroZombieType != ZombieType::ZOMBIE_INVALID && aIntroZombieType != ZombieType::ZOMBIE_DUCKY_TUBE)
@@ -1361,6 +1369,13 @@ void Board::InitLevel()
 		mSunMoney = 50;
 	}
 
+	if (aGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED && aGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED_TWIST &&
+		aGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && aGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM &&
+		!mApp->IsScaryPotterLevel() && !mApp->IsWhackAZombieLevel())
+	{
+		mSunMoney = PvzCustom::GetEffectiveInitialSun(mSunMoney);
+	}
+
 	memset(mRowPickingArray, 0, sizeof(mRowPickingArray));
 	for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
 	{
@@ -1373,7 +1388,7 @@ void Board::InitLevel()
 	mNumSunsFallen = 0;
 	if (!StageIsNight())
 	{
-		mSunCountDown = RandRangeInt(425, 700);
+		mSunCountDown = PvzCustom::GetEffectiveSunDropCountdown(RandRangeInt(425, 700));
 	}
 	memset(mHelpDisplayed, 0, sizeof(mHelpDisplayed));
 	mSeedBank->mNumPackets = GetNumSeedsInBank();
@@ -2021,6 +2036,21 @@ bool Board::IsPoolSquare(int theGridX, int theGridY)
 
 Plant* Board::NewPlant(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType)
 {
+	if (mApp->mGameScene == GameScenes::SCENE_PLAYING &&
+		!mApp->IsIZombieLevel() &&
+		!mApp->IsWallnutBowlingLevel() &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED_TWIST &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM)
+	{
+		SeedType aTransformed = PvzCustom::MaybeTransformBlindboxPlant(theSeedType, IsPoolSquare(theGridX, theGridY), StageHasRoof());
+		if (aTransformed != theSeedType)
+		{
+			theSeedType = aTransformed;
+			theImitaterType = SeedType::SEED_NONE;
+		}
+	}
 	Plant* aPlant = mPlants.DataArrayAlloc();
 	aPlant->mIsOnBoard = true;
 	aPlant->PlantInitialize(theGridX, theGridY, theSeedType, theImitaterType);
@@ -5209,7 +5239,7 @@ void Board::UpdateSunSpawning()
 		return;
 
 	mNumSunsFallen++;
-	mSunCountDown = std::min(SUN_COUNTDOWN_MAX, SUN_COUNTDOWN + mNumSunsFallen * 10) + Rand(SUN_COUNTDOWN_RANGE);
+	mSunCountDown = PvzCustom::GetEffectiveSunDropCountdown(std::min(SUN_COUNTDOWN_MAX, SUN_COUNTDOWN + mNumSunsFallen * 10) + Rand(SUN_COUNTDOWN_RANGE));
 	CoinType aSunType = mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_SUNNY_DAY ? CoinType::COIN_LARGESUN : CoinType::COIN_SUN;
 	AddCoin(RandRangeInt(100, 649), 60, aSunType, CoinMotion::COIN_MOTION_FROM_SKY);
 }
@@ -8673,7 +8703,8 @@ int Board::GetNumSeedsInBank()
 
 	int aNumSeeds = mApp->mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_PACKET_UPGRADE] + 6;
 	int aSeedsAvailable = mApp->GetSeedsAvailable();
-	return std::min(aNumSeeds, aSeedsAvailable);
+	int aBaseSlots = std::min(aNumSeeds, aSeedsAvailable);
+	return PvzCustom::GetEffectiveSeedSlots(aBaseSlots, aSeedsAvailable);
 }
 
 bool Board::StageIsNight()

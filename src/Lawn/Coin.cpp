@@ -36,6 +36,7 @@
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpDebug.h"
 #include "../PvzpLib/Reanimator.h"
+#include "../Custom/CustomConfig.h"
 #include "../PvzpLib/Attachment.h"
 #include "Widget/AchievementsScreen.h"
 
@@ -743,6 +744,10 @@ void Coin::Update()
 	else if (!mIsBeingCollected)
 	{
 		UpdateFall();
+		if (!mDead && !mIsBeingCollected && (IsSun() || IsMoney()) && mCoinAge >= 25 && PvzCustom::IsAutoCollectEnabled())
+		{
+			Collect();
+		}
 	}
 	else
 	{
@@ -1297,7 +1302,8 @@ float Coin::GetSunScale()
 
 int Coin::GetSunValue()
 {
-	return mType == CoinType::COIN_SUN ? 25 : mType == CoinType::COIN_SMALLSUN ? 15 : mType == CoinType::COIN_LARGESUN ? 50 : 0;
+	int aBase = mType == CoinType::COIN_SUN ? 25 : mType == CoinType::COIN_SMALLSUN ? 15 : mType == CoinType::COIN_LARGESUN ? 50 : 0;
+	return PvzCustom::GetEffectiveSunValue(aBase);
 }
 
 int Coin::GetCoinValue(CoinType theCoinType)

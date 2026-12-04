@@ -99,7 +99,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/btn_import_save_dir"
-            android:layout_marginBottom="32dp" />
+            android:layout_marginBottom="20dp" />
+
+        <!-- Custom Gameplay Settings -->
+        <Button
+            android:id="@+id/btn_custom_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_custom_settings"
+            android:textSize="16sp"
+            android:layout_marginBottom="16dp" />
 
         <!-- Launch -->
         <Button

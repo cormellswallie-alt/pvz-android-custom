@@ -32,6 +32,7 @@
 #include "graphics/Font.h"
 #include "../PvzpLib/FilterEffect.h"
 #include "misc/SexyMatrix.h"
+#include "../Custom/CustomConfig.h"
 
 constexpr const int SLOT_MACHINE_TIME = 400;
 constexpr const int CONVEYOR_SPEED = 4;
@@ -173,7 +174,7 @@ void SeedPacket::Update()
 	if (!mActive && mRefreshing)
 	{
 		mRefreshCounter++;
-		if (mRefreshCounter > mRefreshTime)
+		if (PvzCustom::IsNoCooldownEnabled() || mRefreshCounter > mRefreshTime)
 		{
 			mRefreshCounter = 0;
 			mRefreshing = false;

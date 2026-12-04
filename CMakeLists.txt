@@ -45,6 +45,7 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
 	src/SexyAppFramework/sound/*.cpp
 	src/SexyAppFramework/widget/*.cpp
 	src/PvzpLib/*.cpp
+	src/Custom/*.cpp
 	src/Lawn/*.cpp
 	src/Lawn/Widget/*.cpp
 	src/Lawn/System/*.cpp

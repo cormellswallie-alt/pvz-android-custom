@@ -36,6 +36,7 @@
 #include "System/ReanimationLawn.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpDebug.h"
+#include "../Custom/CustomConfig.h"
 #include "../PvzpLib/Attachment.h"
 #include "../PvzpLib/Reanimator.h"
 #include "../PvzpLib/PvzpParticle.h"
@@ -489,6 +490,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	{
 		mPlantHealth *= 2;
 	}
+	mPlantHealth = PvzCustom::GetEffectivePlantMaxHealth(theSeedType, mPlantHealth);
 	mPlantMaxHealth = mPlantHealth;
 
 	if (mSeedType != SeedType::SEED_FLOWERPOT && IsOnBoard())
@@ -947,7 +949,9 @@ void Plant::UpdateShooter()
 	mLaunchCounter--;
 	if (mLaunchCounter <= 0)
 	{
-		mLaunchCounter = mLaunchRate - Sexy::Rand(15);
+		int aEffectiveRate = PvzCustom::GetEffectivePlantLaunchRate(mSeedType, mLaunchRate);
+		int aJitter = std::min(15, std::max(1, aEffectiveRate / 4));
+		mLaunchCounter = std::max(5, aEffectiveRate - Sexy::Rand(aJitter));
 
 		if (mSeedType == SeedType::SEED_THREEPEATER)
 		{
@@ -4677,6 +4681,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 
 	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
 	aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+	aProjectile->mSourceSeedType = mSeedType;
 
 	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
 		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
@@ -5023,12 +5028,12 @@ int Plant::GetCost(SeedType theSeedType, SeedType theImitaterType)
 		if (theSeedType == SeedType::SEED_IMITATER && theImitaterType != SeedType::SEED_NONE)
 		{
 			const PlantDefinition& aPlantDef = GetPlantDefinition(theImitaterType);
-			return aPlantDef.mSeedCost;
+			return PvzCustom::GetEffectivePlantCost(theImitaterType, aPlantDef.mSeedCost);
 		}
 		else
 		{
 			const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
-			return aPlantDef.mSeedCost;
+			return PvzCustom::GetEffectivePlantCost(theSeedType, aPlantDef.mSeedCost);
 		}
 	}
 	}
@@ -5068,12 +5073,12 @@ int Plant::GetRefreshTime(SeedType theSeedType, SeedType theImitaterType)
 	if (theSeedType == SeedType::SEED_IMITATER && theImitaterType != SeedType::SEED_NONE)
 	{
 		const PlantDefinition& aPlantDef = GetPlantDefinition(theImitaterType);
-		return aPlantDef.mRefreshTime;
+		return PvzCustom::GetEffectivePlantRefreshTime(theImitaterType, aPlantDef.mRefreshTime);
 	}
 	else
 	{
 		const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
-		return aPlantDef.mRefreshTime;
+		return PvzCustom::GetEffectivePlantRefreshTime(theSeedType, aPlantDef.mRefreshTime);
 	}
 }
 

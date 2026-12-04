@@ -35,6 +35,8 @@
 #include "ProjectVersion.h"
 #include "Lawn/Challenge.h"
 #include "Lawn/ZenGarden.h"
+#include "Lawn/SeedPacket.h"
+#include "Custom/CustomConfig.h"
 #include "PvzpLib/Trail.h"
 #include "Lawn/System/Music.h"
 #include "Lawn/System/SaveGame.h"
@@ -1553,6 +1555,35 @@ void LawnApp::UpdatePlayTimeStats()
 
 void LawnApp::UpdateFrames()
 {
+	PvzCustom::SyncCustomConfigToGameThread();
+
+	if (mBoard && mGameScene == GameScenes::SCENE_PLAYING)
+	{
+		int32_t aBonusSun = PvzCustom::ConsumePendingAddSun();
+		if (aBonusSun != 0)
+		{
+			mBoard->AddSunMoney(aBonusSun);
+		}
+		if (PvzCustom::ConsumePendingRefreshCooldowns() && mBoard->mSeedBank)
+		{
+			for (int i = 0; i < mBoard->mSeedBank->mNumPackets; i++)
+			{
+				SeedPacket& aPkt = mBoard->mSeedBank->mSeedPackets[i];
+				if (aPkt.mRefreshing)
+				{
+					aPkt.mRefreshCounter = 0;
+					aPkt.mRefreshing = false;
+					aPkt.Activate();
+				}
+			}
+		}
+	}
+	else
+	{
+		(void)PvzCustom::ConsumePendingAddSun();
+		(void)PvzCustom::ConsumePendingRefreshCooldowns();
+	}
+
 	if ((!mActive || mMinimized) && mBoard)
 	{
 		mBoard->ResetFPSStats();
@@ -1562,6 +1593,7 @@ void LawnApp::UpdateFrames()
 	UpdatePlayTimeStats();
 #endif
 
+	static float sCustomSpeedAccum = 0.0f;
 	int aUpdateCount = 1;
 	if (gSlowMo)
 	{
@@ -1578,6 +1610,24 @@ void LawnApp::UpdateFrames()
 	else if (gFastMo)
 	{
 		aUpdateCount = 20;
+	}
+	else if (mBoard && mGameScene == GameScenes::SCENE_PLAYING && !mBoard->mPaused)
+	{
+		float aSpeed = PvzCustom::GetEffectiveGameSpeed();
+		if (aSpeed != 1.0f)
+		{
+			sCustomSpeedAccum += aSpeed;
+			aUpdateCount = static_cast<int>(sCustomSpeedAccum);
+			sCustomSpeedAccum -= static_cast<float>(aUpdateCount);
+		}
+		else
+		{
+			sCustomSpeedAccum = 0.0f;
+		}
+	}
+	else
+	{
+		sCustomSpeedAccum = 0.0f;
 	}
 
 	for (int i = 0; i < aUpdateCount; i++)

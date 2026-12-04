@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PvZ Portable</string>
+    <string name="app_name">PvZ 安卓自定义版</string>
 
     <!-- ResourceImportActivity -->
     <string name="status_ready">Game resources found. Ready to play!</string>
@@ -16,7 +16,8 @@
     <string name="btn_import_save_zip">Import Save ZIP</string>
     <string name="btn_import_save_dir">Import Save Folder</string>
 
-    <string name="btn_launch_game">Start Game</string>
+    <string name="btn_custom_settings">⚙ 自定义玩法与数值设置</string>
+    <string name="btn_launch_game">启动游戏 / Start Game</string>
 
     <string name="import_success">Import completed successfully!</string>
     <string name="import_failed">Import failed: %1$s</string>

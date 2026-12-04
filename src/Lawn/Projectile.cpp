@@ -32,6 +32,7 @@
 #include "../PvzpLib/Reanimator.h"
 #include "../PvzpLib/Attachment.h"
 #include "Widget/AchievementsScreen.h"
+#include "../Custom/CustomConfig.h"
 #include <algorithm>
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
@@ -96,6 +97,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mProjectileAge = 0;
 	mClickBackoffCounter = 0;
 	mAnimTicksPerFrame = 0;
+	mSourceSeedType = SeedType::SEED_NONE;
 
 	switch (mProjectileType)
 	{
@@ -473,7 +475,11 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	}
 
 	int aOriginalDamage = aProjectileDef.mDamage;
-	int aSplashDamage = aProjectileDef.mDamage / 3;
+	if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+	{
+		aOriginalDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aOriginalDamage);
+	}
+	int aSplashDamage = std::max(1, aOriginalDamage / 3);
 	int aMaxSplashDamageAmount = aOriginalDamage * 7;
 	if (mProjectileType == ProjectileType::PROJECTILE_FIREBALL)
 	{
@@ -836,7 +842,12 @@ void Projectile::DoImpact(Zombie* theZombie)
 	else if (theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
-		theZombie->TakeDamage(GetProjectileDef().mDamage, aDamageFlags);
+		int aDamage = GetProjectileDef().mDamage;
+		if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+		{
+			aDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aDamage);
+		}
+		theZombie->TakeDamage(aDamage, aDamageFlags);
 	}
 
 	float aLastPosX = mPosX - mVelX;

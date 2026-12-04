@@ -36,6 +36,7 @@
 #include "System/PlayerInfo.h"
 #include "System/Zombatar.h"
 #include "System/Music.h"
+#include "../Custom/CustomConfig.h"
 #include "Widget/AlmanacDialog.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpDebug.h"
@@ -886,6 +887,14 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 		ReanimShowPrefix("anim_tongue", RENDER_GROUP_NORMAL);
 	}
 
+	mBodyHealth = PvzCustom::GetEffectiveZombieHealth(mZombieType, mBodyHealth, true);
+	if (mHelmHealth > 0)
+		mHelmHealth = PvzCustom::GetEffectiveZombieHealth(mZombieType, mHelmHealth, false);
+	if (mShieldHealth > 0)
+		mShieldHealth = PvzCustom::GetEffectiveZombieHealth(mZombieType, mShieldHealth, false);
+	if (mFlyingHealth > 0)
+		mFlyingHealth = PvzCustom::GetEffectiveZombieHealth(mZombieType, mFlyingHealth, false);
+
 	mBodyMaxHealth = mBodyHealth;
 	mHelmMaxHealth = mHelmHealth;
 	mShieldMaxHealth = mShieldHealth;
@@ -1226,6 +1235,7 @@ void Zombie::PickRandomSpeed()
 		}
 	}
 
+	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -2904,6 +2914,7 @@ void Zombie::PlayZombieReanim(const char* theTrackName, ReanimLoopType theLoopTy
 	{
 		mOriginalAnimRate = theAnimRate;
 	}
+	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -6816,6 +6827,7 @@ void Zombie::StopEating()
 		ShowDoorArms(true);
 	}
 
+	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -7091,23 +7103,24 @@ void Zombie::EatPlant(Plant* thePlant)
 	if (mChilledCounter > 0 && mZombieAge % 2 == 1)
 		return;
 
+	int aEatDamage = PvzCustom::GetEffectiveZombieBiteDamage(mZombieType, DAMAGE_PER_EAT);
 	if (mApp->IsIZombieLevel() && thePlant->mSeedType == SeedType::SEED_SUNFLOWER)
 	{
 		int aStageBeforeChew = thePlant->mPlantHealth / 40;
-		int aStageAfterChew = (thePlant->mPlantHealth - DAMAGE_PER_EAT) / 40;
-		if (aStageAfterChew < aStageBeforeChew || thePlant->mPlantHealth - DAMAGE_PER_EAT <= 0)  // if this chew lowers the plant's health by at least one stage
+		int aStageAfterChew = (thePlant->mPlantHealth - aEatDamage) / 40;
+		if (aStageAfterChew < aStageBeforeChew || thePlant->mPlantHealth - aEatDamage <= 0)  // if this chew lowers the plant's health by at least one stage
 		{
 			mBoard->AddCoin(thePlant->mX, thePlant->mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
 		}
 	}
 
-	thePlant->mPlantHealth -= DAMAGE_PER_EAT;
+	thePlant->mPlantHealth -= aEatDamage;
 	thePlant->mRecentlyEatenCountdown = 50;
 	if (mApp->IsIZombieLevel() && mJustGotShotCounter < -500)
 	{
 		if (thePlant->mSeedType == SeedType::SEED_WALLNUT || thePlant->mSeedType == SeedType::SEED_TALLNUT || thePlant->mSeedType == SeedType::SEED_PUMPKINSHELL)
 		{
-			thePlant->mPlantHealth -= DAMAGE_PER_EAT;
+			thePlant->mPlantHealth -= aEatDamage;
 		}
 	}
 
@@ -7538,6 +7551,7 @@ void Zombie::ApplyChill(bool theIsIceTrap)
 	}
 	mChilledCounter = std::max(aChillTime, mChilledCounter);
 
+	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -8423,6 +8437,7 @@ void Zombie::HitIceTrap()
 	}
 
 	TakeDamage(20, 1U);
+	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
