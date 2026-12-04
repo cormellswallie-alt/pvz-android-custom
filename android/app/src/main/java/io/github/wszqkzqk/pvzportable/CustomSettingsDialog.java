@@ -8,6 +8,7 @@ package io.github.wszqkzqk.pvzportable;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -636,6 +637,17 @@ public final class CustomSettingsDialog {
             row.addView(bSun2000, lp);
             row.addView(bRefresh, lp);
             toolCard.addView(row);
+
+            Button bResMgr = makeActionButton("📦 打开资源与存档管理页（导入中文资源 / 备份存档）", 0xFF37474F);
+            bResMgr.setOnClickListener(v -> {
+                dialog.dismiss();
+                Intent intent = new Intent(context, ResourceImportActivity.class);
+                context.startActivity(intent);
+            });
+            LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            resLp.topMargin = dp(8);
+            toolCard.addView(bResMgr, resLp);
             panel.addView(toolCard);
         }
 

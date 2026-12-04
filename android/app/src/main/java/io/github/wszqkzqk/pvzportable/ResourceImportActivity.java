@@ -1,22 +1,6 @@
 /*
- * Copyright (C) 2026 Zhou Qiankang <wszqkzqk@qq.com>
- *
+ * Localized Chinese Resource, Save & Custom Gameplay Manager Activity.
  * SPDX-License-Identifier: LGPL-3.0-or-later
- *
- * This file is part of PvZ-Portable.
- *
- * PvZ-Portable is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * PvZ-Portable is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
 package io.github.wszqkzqk.pvzportable;
@@ -40,28 +24,30 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.documentfile.provider.DocumentFile;
 
+import org.json.JSONObject;
+
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/**
- * Resource import and save data management via SAF.
- * No runtime storage permissions required.
- */
 public class ResourceImportActivity extends AppCompatActivity {
     private static final String TAG = "ResImport";
-    private static final int BUFFER_SIZE = 8192;
+    private static final int BUFFER_SIZE = 16384;
 
     private File gameDir;
     private TextView statusText;
+    private TextView checklistText;
+    private TextView customSummaryText;
     private ProgressBar progressBar;
     private Button btnPickZip;
     private Button btnPickDir;
+    private Button btnFixCompat;
     private Button btnExportSave;
     private Button btnImportSaveZip;
     private Button btnImportSaveDir;
@@ -107,44 +93,59 @@ public class ResourceImportActivity extends AppCompatActivity {
         gameDir = getExternalFilesDir(null);
         if (gameDir != null && !gameDir.exists()) gameDir.mkdirs();
 
-        statusText    = findViewById(R.id.status_text);
-        progressBar   = findViewById(R.id.progress_bar);
-        btnPickZip    = findViewById(R.id.btn_pick_zip);
-        btnPickDir    = findViewById(R.id.btn_pick_dir);
-        btnExportSave = findViewById(R.id.btn_export_save);
-        btnImportSaveZip = findViewById(R.id.btn_import_save_zip);
-        btnImportSaveDir = findViewById(R.id.btn_import_save_dir);
+        statusText        = findViewById(R.id.status_text);
+        checklistText     = findViewById(R.id.checklist_text);
+        customSummaryText = findViewById(R.id.custom_summary_text);
+        progressBar       = findViewById(R.id.progress_bar);
+        btnPickZip        = findViewById(R.id.btn_pick_zip);
+        btnPickDir        = findViewById(R.id.btn_pick_dir);
+        btnFixCompat      = findViewById(R.id.btn_fix_compat);
+        btnExportSave     = findViewById(R.id.btn_export_save);
+        btnImportSaveZip  = findViewById(R.id.btn_import_save_zip);
+        btnImportSaveDir  = findViewById(R.id.btn_import_save_dir);
         btnCustomSettings = findViewById(R.id.btn_custom_settings);
-        btnLaunchGame = findViewById(R.id.btn_launch_game);
+        btnLaunchGame     = findViewById(R.id.btn_launch_game);
 
         btnPickZip.setOnClickListener(v ->
-            zipPicker.launch(new String[]{"application/zip", "application/x-zip-compressed"})
+            zipPicker.launch(new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"})
         );
-        btnPickDir.setOnClickListener(v ->
-            dirPicker.launch(null)
-        );
-        btnExportSave.setOnClickListener(v ->
-            saveExporter.launch("pvz-portable-savedata.zip")
-        );
+        btnPickDir.setOnClickListener(v -> dirPicker.launch(null));
+        btnFixCompat.setOnClickListener(v -> runManualCompatFix());
+        btnExportSave.setOnClickListener(v -> saveExporter.launch("pvz-custom-savedata.zip"));
         btnImportSaveZip.setOnClickListener(v ->
             saveZipImporter.launch(new String[]{"application/zip", "application/x-zip-compressed"})
         );
-        btnImportSaveDir.setOnClickListener(v ->
-            saveDirImporter.launch(null)
-        );
+        btnImportSaveDir.setOnClickListener(v -> saveDirImporter.launch(null));
         btnCustomSettings.setOnClickListener(v ->
-            CustomSettingsDialog.show(this, false, null)
+            CustomSettingsDialog.show(this, false, this::refreshStatus)
         );
         btnLaunchGame.setOnClickListener(v -> launchGame());
 
+        // Deploy built-in default custom config & any bundled game_resources/ on background thread
+        setWorking(true);
+        statusText.setText(R.string.status_extracting);
+        new Thread(() -> {
+            BundledAssetsManager.EnsureResult res = BundledAssetsManager.ensureDefaultsAndBundledResources(this);
+            runOnUiThread(() -> {
+                setWorking(false);
+                if (res.extractedBundledGameResources) {
+                    Toast.makeText(this, "已自动释放 APK 内置游戏资源，可以直接开始游戏！", Toast.LENGTH_LONG).show();
+                } else if (res.extractedDefaultConfig) {
+                    Toast.makeText(this, "已自动释放内置默认自定义玩法配置", Toast.LENGTH_SHORT).show();
+                }
+                refreshStatus();
+            });
+        }).start();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         refreshStatus();
     }
 
     private boolean hasResources() {
-        if (gameDir == null) return false;
-        File pak = new File(gameDir, "main.pak");
-        File props = new File(gameDir, "properties");
-        return pak.exists() && props.isDirectory();
+        return BundledAssetsManager.hasGameResources(gameDir);
     }
 
     private boolean hasSaveData() {
@@ -154,16 +155,66 @@ public class ResourceImportActivity extends AppCompatActivity {
     }
 
     private void refreshStatus() {
-        boolean ready = hasResources();
+        if (gameDir == null) return;
+        boolean hasPak = new File(gameDir, "main.pak").exists();
+        boolean hasProps = new File(gameDir, "properties").isDirectory();
+        boolean hasCompat = new File(new File(gameDir, "properties"), "pvz-portable.xml").exists();
+        boolean hasConfig = CustomConfigBridge.getConfigFile(this).exists();
+        boolean ready = hasPak && hasProps;
+
         if (ready) {
             statusText.setText(R.string.status_ready);
+            statusText.setTextColor(0xFFA5D6A7);
             btnLaunchGame.setEnabled(true);
+            btnLaunchGame.setAlpha(1.0f);
         } else {
             statusText.setText(R.string.status_missing);
+            statusText.setTextColor(0xFFFFCC80);
             btnLaunchGame.setEnabled(false);
+            btnLaunchGame.setAlpha(0.45f);
         }
+
+        String checklist =
+            (hasConfig ? "✅" : "⚪") + " 自定义玩法配置（内置默认 custom_gameplay.json）\n"
+            + (hasPak ? "✅" : "❌") + " 核心资源包 main.pak\n"
+            + (hasProps ? "✅" : "❌") + " 属性配置目录 properties/\n"
+            + (hasCompat ? "✅" : "ℹ") + " 中文/年度版文本兼容补丁 pvz-portable.xml"
+            + (hasCompat ? "（已生效）" : "（导入中文/Steam版后自动生成）");
+        checklistText.setText(checklist);
+
+        // Update live custom gameplay summary
+        JSONObject cfg = CustomConfigBridge.loadConfig(this, false);
+        boolean enabled = cfg.optBoolean("enabled", true);
+        int mode = Math.max(0, Math.min(cfg.optInt("gameplayMode", 0), CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1));
+        int pCount = cfg.optJSONObject("plants") != null ? cfg.optJSONObject("plants").length() : 0;
+        int zCount = cfg.optJSONObject("zombies") != null ? cfg.optJSONObject("zombies").length() : 0;
+        String summary = String.format(Locale.US,
+            "当前状态：%s | 模式：%s\n倍速 %.2fx · 自动收阳光：%s · 无冷却：%s · 植物单体改 %d 项 · 僵尸单体改 %d 项\n（游戏内可随时点右下角 ⚙ 自定义 悬浮按钮实时修改）",
+            enabled ? "已启用自定义" : "纯净原版",
+            CustomConfigCatalog.GAMEPLAY_MODE_NAMES[mode],
+            cfg.optDouble("gameSpeed", 1.0),
+            cfg.optBoolean("autoCollectSun", false) ? "开" : "关",
+            cfg.optBoolean("noCooldown", false) ? "开" : "关",
+            pCount, zCount);
+        customSummaryText.setText(summary);
+
+        btnFixCompat.setEnabled(hasPak);
+        btnFixCompat.setAlpha(hasPak ? 1.0f : 0.45f);
         btnExportSave.setEnabled(hasSaveData());
+        btnExportSave.setAlpha(hasSaveData() ? 1.0f : 0.45f);
         progressBar.setVisibility(View.GONE);
+    }
+
+    private void runManualCompatFix() {
+        setWorking(true);
+        new Thread(() -> {
+            CompatOverrideGenerator.Result r = CompatOverrideGenerator.generateIfNeeded(gameDir, true);
+            runOnUiThread(() -> {
+                setWorking(false);
+                Toast.makeText(this, r.message, Toast.LENGTH_LONG).show();
+                refreshStatus();
+            });
+        }).start();
     }
 
     private void launchGame() {
@@ -183,8 +234,11 @@ public class ResourceImportActivity extends AppCompatActivity {
                         zis.closeEntry();
                         continue;
                     }
-                    String name = stripCommonPrefix(entry.getName());
-                    if (name == null) { zis.closeEntry(); continue; }
+                    String name = normalizeResourceRelativePath(stripCommonPrefix(entry.getName()));
+                    if (name == null || name.isEmpty() || name.contains("..")) {
+                        zis.closeEntry();
+                        continue;
+                    }
 
                     File outFile = new File(gameDir, name);
                     File parent = outFile.getParentFile();
@@ -197,8 +251,12 @@ public class ResourceImportActivity extends AppCompatActivity {
                     }
                     zis.closeEntry();
                 }
+
+                CompatOverrideGenerator.Result compat = CompatOverrideGenerator.generateIfNeeded(gameDir, true);
                 runOnUiThread(() -> {
-                    Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+                    String msg = getString(R.string.import_success)
+                            + (compat.generated ? "\n" + compat.message : "");
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                     refreshStatus();
                 });
             } catch (IOException e) {
@@ -213,30 +271,31 @@ public class ResourceImportActivity extends AppCompatActivity {
         }).start();
     }
 
-    /**
-     * Strips a single wrapper directory from zip entry paths when the entry
-     * doesn't start with a known top-level name (e.g. "PvZ/main.pak" -> "main.pak").
-     */
     private String stripCommonPrefix(String name) {
         name = name.replace('\\', '/').replaceAll("^/+", "");
-
         if (isKnownTopLevel(name)) return name;
-
-        // Strip one leading directory component
         int slash = name.indexOf('/');
         if (slash > 0 && slash < name.length() - 1) {
             return name.substring(slash + 1);
         }
-
         return name;
     }
 
     private static boolean isKnownTopLevel(String name) {
-        return name.startsWith("main.pak") || name.startsWith("properties/") ||
-               name.startsWith("Properties/") || name.startsWith("data/") ||
-               name.startsWith("images/") || name.startsWith("particles/") ||
-               name.startsWith("reanim/") || name.startsWith("sounds/") ||
-               name.startsWith("compiled/");
+        String low = name.toLowerCase(Locale.ROOT);
+        return low.equals("main.pak") || low.startsWith("properties/")
+                || low.startsWith("data/") || low.startsWith("images/")
+                || low.startsWith("particles/") || low.startsWith("reanim/")
+                || low.startsWith("sounds/") || low.startsWith("compiled/");
+    }
+
+    private static String normalizeResourceRelativePath(String path) {
+        if (path == null) return null;
+        if ("main.pak".equalsIgnoreCase(path)) return "main.pak";
+        if (path.regionMatches(true, 0, "properties/", 0, 11)) {
+            return "properties/" + path.substring(11);
+        }
+        return path;
     }
 
     private void importFromDirectory(Uri treeUri) {
@@ -244,26 +303,25 @@ public class ResourceImportActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
-                if (root == null) throw new IOException("Cannot open directory");
+                if (root == null) throw new IOException("无法打开所选目录");
 
-                // If main.pak isn't here, check one level of subdirectories
                 DocumentFile sourceDir = root;
-                if (root.findFile("main.pak") == null) {
+                if (findFileIgnoreCase(root, "main.pak") == null) {
                     for (DocumentFile child : root.listFiles()) {
-                        if (child.isDirectory()) {
-                            DocumentFile nested = child.findFile("main.pak");
-                            if (nested != null) {
-                                sourceDir = child;
-                                break;
-                            }
+                        if (child.isDirectory() && findFileIgnoreCase(child, "main.pak") != null) {
+                            sourceDir = child;
+                            break;
                         }
                     }
                 }
 
-                copyDocumentTree(sourceDir, gameDir);
+                copyDocumentTree(sourceDir, gameDir, true);
+                CompatOverrideGenerator.Result compat = CompatOverrideGenerator.generateIfNeeded(gameDir, true);
 
                 runOnUiThread(() -> {
-                    Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+                    String msg = getString(R.string.import_success)
+                            + (compat.generated ? "\n" + compat.message : "");
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                     refreshStatus();
                 });
             } catch (IOException e) {
@@ -278,16 +336,29 @@ public class ResourceImportActivity extends AppCompatActivity {
         }).start();
     }
 
-    private void copyDocumentTree(DocumentFile src, File destDir) throws IOException {
+    private static DocumentFile findFileIgnoreCase(DocumentFile dir, String targetName) {
+        DocumentFile exact = dir.findFile(targetName);
+        if (exact != null) return exact;
+        for (DocumentFile f : dir.listFiles()) {
+            if (f.getName() != null && targetName.equalsIgnoreCase(f.getName())) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private void copyDocumentTree(DocumentFile src, File destDir, boolean isRootLevel) throws IOException {
         if (!destDir.exists()) destDir.mkdirs();
         for (DocumentFile child : src.listFiles()) {
+            String name = child.getName();
+            if (name == null) continue;
+            if (isRootLevel) {
+                if ("main.pak".equalsIgnoreCase(name)) name = "main.pak";
+                else if ("properties".equalsIgnoreCase(name)) name = "properties";
+            }
             if (child.isDirectory()) {
-                String name = child.getName();
-                if (name == null) continue;
-                copyDocumentTree(child, new File(destDir, name));
+                copyDocumentTree(child, new File(destDir, name), false);
             } else {
-                String name = child.getName();
-                if (name == null) continue;
                 File outFile = new File(destDir, name);
                 try (InputStream is = getContentResolver().openInputStream(child.getUri());
                      OutputStream os = new BufferedOutputStream(new FileOutputStream(outFile), BUFFER_SIZE)) {
@@ -352,22 +423,20 @@ public class ResourceImportActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
-                if (root == null) throw new IOException("Cannot open directory");
+                if (root == null) throw new IOException("无法打开所选目录");
 
-                // Resolve source: pick the userdata/ subfolder if present
                 DocumentFile sourceDir = root;
                 File destDir = new File(gameDir, "userdata");
-                if (!"userdata".equals(root.getName())) {
-                    DocumentFile nested = root.findFile("userdata");
+                if (!"userdata".equalsIgnoreCase(root.getName())) {
+                    DocumentFile nested = findFileIgnoreCase(root, "userdata");
                     if (nested != null && nested.isDirectory()) {
                         sourceDir = nested;
                     }
                 }
 
-                copyDocumentTree(sourceDir, destDir);
-
+                copyDocumentTree(sourceDir, destDir, false);
                 runOnUiThread(() -> {
-                    Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.save_import_success, Toast.LENGTH_SHORT).show();
                     refreshStatus();
                 });
             } catch (IOException e) {
@@ -390,7 +459,7 @@ public class ResourceImportActivity extends AppCompatActivity {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
                     if (entry.isDirectory()) { zis.closeEntry(); continue; }
-                    String name = entry.getName();
+                    String name = entry.getName().replace('\\', '/').replaceAll("^/+", "");
                     if (!name.startsWith("userdata/")) name = "userdata/" + name;
                     File outFile = new File(gameDir, name);
                     File parent = outFile.getParentFile();
@@ -403,7 +472,7 @@ public class ResourceImportActivity extends AppCompatActivity {
                     zis.closeEntry();
                 }
                 runOnUiThread(() -> {
-                    Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.save_import_success, Toast.LENGTH_SHORT).show();
                     refreshStatus();
                 });
             } catch (IOException e) {
@@ -421,9 +490,11 @@ public class ResourceImportActivity extends AppCompatActivity {
         progressBar.setVisibility(working ? View.VISIBLE : View.GONE);
         btnPickZip.setEnabled(!working);
         btnPickDir.setEnabled(!working);
+        btnFixCompat.setEnabled(!working && new File(gameDir, "main.pak").exists());
         btnExportSave.setEnabled(!working && hasSaveData());
         btnImportSaveZip.setEnabled(!working);
         btnImportSaveDir.setEnabled(!working);
+        btnCustomSettings.setEnabled(!working);
         btnLaunchGame.setEnabled(!working && hasResources());
     }
 }

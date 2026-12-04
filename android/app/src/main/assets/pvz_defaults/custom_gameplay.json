@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "gameplayMode": 0,
+  "initialSun": -1,
+  "gameSpeed": 1.0,
+  "autoCollectSun": true,
+  "noCooldown": false,
+  "cooldownMult": 1.0,
+  "sunDropIntervalMult": 1.0,
+  "sunValuePercent": 100,
+  "seedSlotsOverride": 0,
+  "waveDensityMult": 1.0,
+  "waveCountMult": 1.0,
+  "plantCostMult": 1.0,
+  "plantHpMult": 1.0,
+  "plantDamageMult": 1.0,
+  "plantFireRateMult": 1.0,
+  "zombieHpMult": 1.0,
+  "zombieSpeedMult": 1.0,
+  "zombieDamageMult": 1.0,
+  "plants": {},
+  "zombies": {}
+}
