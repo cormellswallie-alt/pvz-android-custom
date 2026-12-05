@@ -89,7 +89,8 @@ public final class CustomConfigBridge {
             obj.put("plantDamageScalePerShot", 1.0);
             obj.put("plantDamageAddPerShot", 0.0);
             obj.put("plantMaxDamageMult", 500.0);
-            obj.put("plantGrowthCooldownSec", 0.8);
+            obj.put("plantGrowthTriggerMode", 0);
+            obj.put("plantGrowthCooldownSec", 0.0);
             obj.put("plantShotsPerStack", 1);
             obj.put("plantCritChancePct", 0);
             obj.put("plantCritDamageMult", 2.0);

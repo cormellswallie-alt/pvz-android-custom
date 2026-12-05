@@ -138,6 +138,7 @@ public final class CustomSettingsDialog {
     private NumberControl ncGlobalPlantHp;
     private NumberControl ncGlobalPlantDmg;
     private NumberControl ncGlobalPlantRate;
+    private Spinner spGlobalGrowthTrigger;
     private NumberControl ncGlobalRateScale;
     private NumberControl ncGlobalRateAdd;
     private NumberControl ncGlobalMaxRate;
@@ -168,6 +169,7 @@ public final class CustomSettingsDialog {
     private NumberControl ncUnitPlantHp;
     private NumberControl ncUnitPlantDmg;
     private NumberControl ncUnitPlantRate;
+    private Spinner spUnitGrowthTrigger;
     private NumberControl ncUnitRateScale;
     private NumberControl ncUnitRateAdd;
     private NumberControl ncUnitMaxRate;
@@ -741,13 +743,20 @@ public final class CustomSettingsDialog {
                 new String[]{"0.0", "0.5", "1.0", "1.5", "2.0"}, null);
         plantGlobalContainer.addView(gBase);
 
-        LinearLayout gDyn = makeCard("🔥 动态叠层成长（越射越快 / 越射越痛）",
-                "单株植物按攻击轮次独立叠层（多头/连发每轮只计 1 次，可调冷却与所需轮次控制发育速度）", COLOR_AMBER);
+        LinearLayout gDyn = makeCard("🔥 动态叠层成长（默认击杀僵尸成长 · 越杀越强）",
+                "支持按「本株击杀僵尸」「全场击杀全队同步」或「攻击轮次」叠加攻速与伤害", COLOR_AMBER);
+        spGlobalGrowthTrigger = addSpinnerRow(gDyn, "成长触发方式", CustomConfigCatalog.GROWTH_TRIGGER_NAMES);
+        spGlobalGrowthTrigger.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (!suppressEvents) updateGlobalPreview();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
         ncGlobalRateScale = addNumberControl(gDyn, "每叠 1 层·攻速乘倍 (×N)",
-                "公式：基础×乘倍^层数 + 增量×层数；例如 ×1.15 = 每层攻速 +15%",
+                "公式：基础×乘倍^层数 + 增量×层数；例如 ×1.2 = 每击杀叠 1 层攻速 +20%",
                 false, false, 1.0, 5.0, 0.05, "x",
-                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.15", "×1.25", "×1.5", "×2.0"},
-                new String[]{"1.0", "1.05", "1.1", "1.15", "1.25", "1.5", "2.0"},
+                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.2", "×1.35", "×1.5", "×2.0"},
+                new String[]{"1.0", "1.05", "1.1", "1.2", "1.35", "1.5", "2.0"},
                 this::updateGlobalPreview);
         ncGlobalRateAdd = addNumberControl(gDyn, "每叠 1 层·攻速线性增量 (+N)",
                 "每叠 1 层额外线性增加 +N 倍攻速（不与乘倍互相放大）",
@@ -779,17 +788,17 @@ public final class CustomSettingsDialog {
                 new String[]{"50x", "100x", "500x", "1000x"},
                 new String[]{"50.0", "100.0", "500.0", "1000.0"},
                 this::updateGlobalPreview);
+        ncGlobalShotsPerStack = addNumberControl(gDyn, "每触发几次叠 1 层",
+                "击杀模式 = 每击杀 N 只僵尸叠 1 层；攻击模式 = 每攻击 N 轮叠 1 层",
+                true, false, 1, 100, 1, "次",
+                new String[]{"1次", "2次", "3次", "5次", "10次"},
+                new String[]{"1", "2", "3", "5", "10"},
+                this::updateGlobalPreview);
         ncGlobalGrowthCd = addNumberControl(gDyn, "叠层冷却时间 (秒)",
-                "两次叠层最小间隔（默认 0.8s 防止高攻速滚雪球瞬间叠满；0 = 无冷却每轮叠）",
+                "击杀模式默认 0s（不漏算溅射多杀）；攻击模式建议设 0.5~2s 防高攻速瞬间叠满",
                 false, false, 0.0, 30.0, 0.2, "s",
                 new String[]{"无CD(0s)", "0.5s", "0.8s", "1.5s", "3.0s", "5.0s"},
                 new String[]{"0.0", "0.5", "0.8", "1.5", "3.0", "5.0"},
-                this::updateGlobalPreview);
-        ncGlobalShotsPerStack = addNumberControl(gDyn, "每攻击几轮叠 1 层",
-                "1 = 每轮叠 1 层；5 = 每攻击 5 轮叠 1 层（拉长发育曲线）",
-                true, false, 1, 100, 1, "轮",
-                new String[]{"1轮", "2轮", "5轮", "10轮", "20轮"},
-                new String[]{"1", "2", "5", "10", "20"},
                 this::updateGlobalPreview);
         tvGlobalPreview = makePreviewBanner();
         gDyn.addView(tvGlobalPreview);
@@ -902,7 +911,14 @@ public final class CustomSettingsDialog {
         plantUnitContainer.addView(uBase);
 
         LinearLayout uDyn = makeCard("🔥 单体动态叠层成长（留空 = 继承全局）",
-                "单株植物按攻击轮次独立成长，实时下方预览曲线", COLOR_AMBER);
+                "可为单种植物单独设置击杀/攻击触发方式与成长曲线", COLOR_AMBER);
+        spUnitGrowthTrigger = addSpinnerRow(uDyn, "单体成长触发方式", CustomConfigCatalog.GROWTH_TRIGGER_UNIT_NAMES);
+        spUnitGrowthTrigger.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (!suppressEvents) updateUnitPreview();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
         ncUnitRateScale = addNumberControl(uDyn, "每层攻速乘倍 (×N)", "1.0~5.0，例如填 1.2 = 每叠 1 层攻速 ×1.2",
                 false, true, 1.0, 5.0, 0.05, "x",
                 new String[]{"继承", "1.0(关)", "×1.1", "×1.2", "×1.5", "×2.0"},
@@ -933,15 +949,15 @@ public final class CustomSettingsDialog {
                 new String[]{"继承", "100x", "500x", "1000x"},
                 new String[]{"", "100.0", "500.0", "1000.0"},
                 this::updateUnitPreview);
+        ncUnitShotsPerStack = addNumberControl(uDyn, "每触发几次叠 1 层", "留空=继承全局，1~100 次（击杀N只/攻击N轮）",
+                true, true, 1, 100, 1, "次",
+                new String[]{"继承", "1次", "2次", "5次", "10次"},
+                new String[]{"", "1", "2", "5", "10"},
+                this::updateUnitPreview);
         ncUnitGrowthCd = addNumberControl(uDyn, "叠层冷却时间 (秒)", "留空=继承全局，0~30 秒（0 = 无CD）",
                 false, true, 0.0, 30.0, 0.2, "s",
                 new String[]{"继承", "0s", "0.5s", "0.8s", "2.0s", "5.0s"},
                 new String[]{"", "0.0", "0.5", "0.8", "2.0", "5.0"},
-                this::updateUnitPreview);
-        ncUnitShotsPerStack = addNumberControl(uDyn, "每攻击几轮叠 1 层", "留空=继承全局，1~100 轮",
-                true, true, 1, 100, 1, "轮",
-                new String[]{"继承", "1轮", "3轮", "5轮", "10轮"},
-                new String[]{"", "1", "3", "5", "10"},
                 this::updateUnitPreview);
         tvUnitPreview = makePreviewBanner();
         uDyn.addView(tvUnitPreview);
@@ -1346,7 +1362,8 @@ public final class CustomSettingsDialog {
             ncGlobalDmgScale.setDoubleValue(config.optDouble("plantDamageScalePerShot", 1.0));
             ncGlobalDmgAdd.setDoubleValue(config.optDouble("plantDamageAddPerShot", 0.0));
             ncGlobalMaxDmg.setDoubleValue(config.optDouble("plantMaxDamageMult", 500.0));
-            ncGlobalGrowthCd.setDoubleValue(config.optDouble("plantGrowthCooldownSec", 0.8));
+            spGlobalGrowthTrigger.setSelection(clampInt(config.optInt("plantGrowthTriggerMode", 0), 0, 2));
+            ncGlobalGrowthCd.setDoubleValue(config.optDouble("plantGrowthCooldownSec", 0.0));
             ncGlobalShotsPerStack.setIntValue(config.optInt("plantShotsPerStack", 1));
 
             ncGlobalMultishot.setIntValue(config.optInt("plantMultishotCount", 1));
@@ -1428,7 +1445,8 @@ public final class CustomSettingsDialog {
             config.put("plantDamageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
             config.put("plantDamageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
             config.put("plantMaxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
-            config.put("plantGrowthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.8));
+            config.put("plantGrowthTriggerMode", clampInt(spGlobalGrowthTrigger.getSelectedItemPosition(), 0, 2));
+            config.put("plantGrowthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.0));
             config.put("plantShotsPerStack", ncGlobalShotsPerStack.getIntOr(1));
 
             config.put("plantMultishotCount", ncGlobalMultishot.getIntOr(1));
@@ -1529,6 +1547,18 @@ public final class CustomSettingsDialog {
         return sb.toString();
     }
 
+    private static String formatGrowthPaceLine(int triggerMode, int shotsPerStack, double growthCd) {
+        String cdNote = (growthCd > 0.005)
+                ? String.format(Locale.US, "（冷却 ≥ %s 秒）", formatNumber(growthCd, false))
+                : "（无冷却）";
+        if (triggerMode == 1) {
+            return String.format(Locale.US, "☠️ 触发方式：全场每击杀 %d 只僵尸，全阵存活植物共同叠 1 层%s", shotsPerStack, cdNote);
+        } else if (triggerMode == 2) {
+            return String.format(Locale.US, "🔥 触发方式：单株植物每攻击 %d 轮叠 1 层%s", shotsPerStack, cdNote);
+        }
+        return String.format(Locale.US, "💀 触发方式：本株植物每击杀 %d 只僵尸叠 1 层%s", shotsPerStack, cdNote);
+    }
+
     private void updateGlobalPreview() {
         if (tvGlobalPreview == null) return;
         double rBase = ncGlobalPlantRate.getDoubleOr(1.0);
@@ -1541,13 +1571,10 @@ public final class CustomSettingsDialog {
         double dAdd = ncGlobalDmgAdd.getDoubleOr(0.0);
         double dMax = ncGlobalMaxDmg.getDoubleOr(500.0);
 
-        double growthCd = Math.max(0.0, ncGlobalGrowthCd.getDoubleOr(0.8));
+        int triggerMode = clampInt(spGlobalGrowthTrigger != null ? spGlobalGrowthTrigger.getSelectedItemPosition() : 0, 0, 2);
+        double growthCd = Math.max(0.0, ncGlobalGrowthCd.getDoubleOr(0.0));
         int shotsPerStack = Math.max(1, ncGlobalShotsPerStack.getIntOr(1));
-        String pace = (growthCd > 0.005)
-                ? String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮且冷却 ≥ %s 秒叠 1 层（多头/连发植物每轮只计 1 次）",
-                        shotsPerStack, formatNumber(growthCd, false))
-                : String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮叠 1 层（无冷却；多头/连发植物每轮只计 1 次）",
-                        shotsPerStack);
+        String pace = formatGrowthPaceLine(triggerMode, shotsPerStack, growthCd);
 
         tvGlobalPreview.setText("📈 动态成长实时预览（单株植物叠层曲线）\n"
                 + pace + "\n"
@@ -1567,14 +1594,14 @@ public final class CustomSettingsDialog {
         double dAdd = ncUnitDmgAdd.isBlank() ? ncGlobalDmgAdd.getDoubleOr(0.0) : ncUnitDmgAdd.getDoubleOr(0.0);
         double dMax = ncUnitMaxDmg.isBlank() ? ncGlobalMaxDmg.getDoubleOr(500.0) : ncUnitMaxDmg.getDoubleOr(500.0);
 
+        int unitTriggerSel = (spUnitGrowthTrigger != null) ? spUnitGrowthTrigger.getSelectedItemPosition() : 0;
+        int globalTrigger = clampInt(spGlobalGrowthTrigger != null ? spGlobalGrowthTrigger.getSelectedItemPosition() : 0, 0, 2);
+        int triggerMode = (unitTriggerSel <= 0) ? globalTrigger : clampInt(unitTriggerSel - 1, 0, 2);
         double growthCd = Math.max(0.0, ncUnitGrowthCd.isBlank()
-                ? ncGlobalGrowthCd.getDoubleOr(0.8) : ncUnitGrowthCd.getDoubleOr(0.8));
+                ? ncGlobalGrowthCd.getDoubleOr(0.0) : ncUnitGrowthCd.getDoubleOr(0.0));
         int shotsPerStack = Math.max(1, ncUnitShotsPerStack.isBlank()
                 ? ncGlobalShotsPerStack.getIntOr(1) : ncUnitShotsPerStack.getIntOr(1));
-        String pace = (growthCd > 0.005)
-                ? String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮且冷却 ≥ %s 秒叠 1 层",
-                        shotsPerStack, formatNumber(growthCd, false))
-                : String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮叠 1 层（无冷却）", shotsPerStack);
+        String pace = formatGrowthPaceLine(triggerMode, shotsPerStack, growthCd);
 
         CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
         String name = (info != null) ? info.name : ("#" + selectedPlantId);
@@ -1642,6 +1669,8 @@ public final class CustomSettingsDialog {
             setUnitDouble(ncUnitDmgScale, ov, "damageScalePerShot", 0.99);
             setUnitDouble(ncUnitDmgAdd, ov, "damageAddPerShot", 0.0);
             setUnitDouble(ncUnitMaxDmg, ov, "maxDamageMult", 0.99);
+            int gTrig = (ov != null) ? ov.optInt("growthTriggerMode", -1) : -1;
+            spUnitGrowthTrigger.setSelection(gTrig >= 0 && gTrig <= 2 ? (gTrig + 1) : 0);
             setUnitDouble(ncUnitGrowthCd, ov, "growthCooldownSec", 0.0);
             setUnitInt(ncUnitShotsPerStack, ov, "shotsPerStack", 1);
 
@@ -1684,6 +1713,8 @@ public final class CustomSettingsDialog {
             double dmgScale = ncUnitDmgScale.isBlank() ? -1.0 : ncUnitDmgScale.getDoubleOr(-1.0);
             double dmgAdd = ncUnitDmgAdd.isBlank() ? -1.0 : ncUnitDmgAdd.getDoubleOr(-1.0);
             double maxDmg = ncUnitMaxDmg.isBlank() ? -1.0 : ncUnitMaxDmg.getDoubleOr(-1.0);
+            int gTrigSel = spUnitGrowthTrigger.getSelectedItemPosition();
+            int growthTrigger = gTrigSel <= 0 ? -1 : (gTrigSel - 1);
             double growthCd = ncUnitGrowthCd.isBlank() ? -1.0 : ncUnitGrowthCd.getDoubleOr(-1.0);
             int shotsPerStack = ncUnitShotsPerStack.isBlank() ? 0 : ncUnitShotsPerStack.getIntOr(0);
 
@@ -1702,7 +1733,7 @@ public final class CustomSettingsDialog {
             boolean anySet = cost >= 0 || refreshTime >= 0 || maxHp > 0 || dmgMult > 0 || rateMult > 0
                     || rateScale >= 1.0 || rateAdd >= 0.0 || maxRate >= 1.0
                     || dmgScale >= 1.0 || dmgAdd >= 0.0 || maxDmg >= 1.0
-                    || growthCd >= 0.0 || shotsPerStack > 0
+                    || growthTrigger >= 0 || growthCd >= 0.0 || shotsPerStack > 0
                     || multishot > 0 || pierce >= 0 || critPct >= 0 || critMult >= 1.5
                     || splashRad >= 0 || splashPct >= 0 || bonusEffect >= 0 || regen >= 0 || explode >= 0;
 
@@ -1725,6 +1756,7 @@ public final class CustomSettingsDialog {
                 ov.put("damageScalePerShot", dmgScale);
                 ov.put("damageAddPerShot", dmgAdd);
                 ov.put("maxDamageMult", maxDmg);
+                ov.put("growthTriggerMode", growthTrigger);
                 ov.put("growthCooldownSec", growthCd);
                 ov.put("shotsPerStack", shotsPerStack);
                 ov.put("multishotCount", multishot);

@@ -107,6 +107,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mCustomBonusEffect = 0;
 	mCustomOriginX = static_cast<float>(theX);
 	mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
+	mCustomSourcePlantID = PlantID::PLANTID_NULL;
 
 	bool aSkipTrail = (mBoard && mBoard->mProjectiles.mSize > 256);
 
@@ -521,6 +522,7 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 			continue;
 		if (IsZombieHitBySplash(aZombie))
 		{
+			aZombie->MarkCustomAttacker(mCustomSourcePlantID);
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
 			if (aZombie == theZombie)
 			{
@@ -651,7 +653,7 @@ void Projectile::UpdateLobMotion()
 	else if (mProjectileType == ProjectileType::PROJECTILE_COBBIG)
 	{
 		int aBeforeGargantuarCount = mBoard->GetLiveGargantuarCount();
-		mBoard->KillAllZombiesInRadius(mRow, mPosX + 80, mPosY + 40, 115, 1, true, mDamageRangeFlags);
+		mBoard->KillAllZombiesInRadius(mRow, mPosX + 80, mPosY + 40, 115, 1, true, mDamageRangeFlags, mCustomSourcePlantID);
 		int aAfterGargantuarCount = mBoard->GetLiveGargantuarCount();
 		mBoard->mGargantuarsKillsByCornCob += aBeforeGargantuarCount - aAfterGargantuarCount;
 		if (mBoard->mGargantuarsKillsByCornCob >= 2)
@@ -876,6 +878,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 	}
 	else if (theZombie)
 	{
+		theZombie->MarkCustomAttacker(mCustomSourcePlantID);
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
 		theZombie->TakeDamage(aResolvedDamage, aDamageFlags);
 	}
@@ -959,6 +962,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 			float dy = (aRect.mY + aRect.mHeight * 0.5f) - aCenterY;
 			if (dx * dx + dy * dy <= aRadSq)
 			{
+				aOther->MarkCustomAttacker(mCustomSourcePlantID);
 				aOther->TakeDamage(aSplashDmg, GetDamageFlags(aOther));
 				if (mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::CHILL) ||
 					mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::KNOCKBACK))

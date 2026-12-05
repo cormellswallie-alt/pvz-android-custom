@@ -160,6 +160,10 @@ public:
 	ReanimationID                   mZombatarHeadReanimID;
 	int32_t                         mLastPortalX;
 
+	// Transient runtime state for kill-based custom plant growth (not serialized in .v4 saves)
+	bool                            mCustomKillCounted = false;
+	PlantID                         mCustomLastAttackerPlantID = PlantID::PLANTID_NULL;
+
 public:
 	Zombie();
 	~Zombie();
@@ -392,6 +396,8 @@ public:
 	void                            SetupReanimForLostArm(unsigned int theDamageFlags);
 	bool                            IsSquashTarget(Plant* theExcept);
 	static bool			IsZombotany(ZombieType theZombieType);
+	void                            MarkCustomAttacker(PlantID thePlantID);
+	void                            NotifyCustomKill(PlantID theKillerPlantID = PlantID::PLANTID_NULL);
 };
 
 class ZombieDefinition

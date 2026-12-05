@@ -70,6 +70,19 @@ public final class CustomConfigCatalog {
         "💜 概率魅惑（25% 令僵尸反水）"
     };
 
+    public static final String[] GROWTH_TRIGGER_NAMES = {
+        "💀 本株击杀僵尸叠层（推荐默认）",
+        "☠️ 全场击杀·全队植物同步叠层",
+        "🔥 按攻击轮次叠层（每次开火成长）"
+    };
+
+    public static final String[] GROWTH_TRIGGER_UNIT_NAMES = {
+        "继承全局触发方式",
+        "💀 本株击杀僵尸叠层",
+        "☠️ 全场击杀·全队同步叠层",
+        "🔥 按攻击轮次叠层"
+    };
+
     public static final class PlantInfo {
         public final int id;
         public final String name;
@@ -118,9 +131,9 @@ public final class CustomConfigCatalog {
 
     public static final PresetInfo[] PRESETS = {
         new PresetInfo(0, "🌿 原版纯净默认", "原版", "关闭全部数值覆写，恢复原版数值（保留全屏铺满去黑边）。", 0xFF66BB6A),
-        new PresetInfo(1, "🔥 越射越快·叠层加特林", "推荐", "每层攻速 ×1.15（冷却 1 秒/层，最高 100x），每层伤害 +0.15x，双连发 + 自动收阳光。", 0xFFFF7043),
+        new PresetInfo(1, "🔥 越杀越快·叠层加特林", "推荐", "每击杀 1 只僵尸攻速 ×1.2（最高 100x）、伤害 +0.25x，双连发 + 自动收阳光。", 0xFFFF7043),
         new PresetInfo(2, "⚡ 烈焰穿透·三连弹幕", "爽玩", "基础 5x 攻速 + 3连发 + 无限穿透 + 烈焰火球 + 60px 溅射 + 无CD。", 0xFFFFCA28),
-        new PresetInfo(3, "💥 叠伤暴击·黄油核爆", "高伤", "每层伤害 ×1.35（冷却 1 秒/层，最高 500x）+ 50% 暴击 4倍伤害 + 黄油定身。", 0xFFAB47BC),
+        new PresetInfo(3, "💥 击杀叠伤·黄油核爆", "高伤", "每击杀 1 只僵尸伤害 ×1.5（最高 500x）+ 50% 暴击 4倍伤害 + 黄油定身。", 0xFFAB47BC),
         new PresetInfo(4, "🛡️ 自由地形·不死堡垒", "沙盒", "无视地形自由种植 + 无限阳光 + 无限小推车 + 去雾无墓碑 + 每秒回血300 + 阵亡自爆。", 0xFF26C6DA),
         new PresetInfo(5, "🎲 随机盲盒狂欢", "娱乐", "种下常规植物随机变身 + 1.25x 倍速 + 自动收集 + 9 卡槽。", 0xFF42A5F5),
         new PresetInfo(6, "💀 巨人狂潮试炼场", "高压", "巨人狂潮出怪池 + 3x 密度 + 20 波 + 5000 初始阳光 + 10 槽 + 无限推车，专测极限火力！", 0xFFEF5350)
@@ -246,10 +259,11 @@ public final class CustomConfigCatalog {
                     c.put("cooldownMult", 0.5);
                     c.put("seedSlotsOverride", 10);
                     c.put("plantFireRateMult", 1.0);
-                    c.put("plantFireRateScalePerShot", 1.15);
+                    c.put("plantFireRateScalePerShot", 1.2);
                     c.put("plantMaxFireRateMult", 100.0);
-                    c.put("plantDamageAddPerShot", 0.15);
-                    c.put("plantGrowthCooldownSec", 1.0);
+                    c.put("plantDamageAddPerShot", 0.25);
+                    c.put("plantGrowthTriggerMode", 0);
+                    c.put("plantGrowthCooldownSec", 0.0);
                     c.put("plantShotsPerStack", 1);
                     c.put("plantMultishotCount", 2);
                     break;
@@ -275,9 +289,10 @@ public final class CustomConfigCatalog {
                     c.put("autoCollectSun", true);
                     c.put("cooldownMult", 0.5);
                     c.put("plantFireRateMult", 2.0);
-                    c.put("plantDamageScalePerShot", 1.35);
+                    c.put("plantDamageScalePerShot", 1.5);
                     c.put("plantMaxDamageMult", 500.0);
-                    c.put("plantGrowthCooldownSec", 1.0);
+                    c.put("plantGrowthTriggerMode", 0);
+                    c.put("plantGrowthCooldownSec", 0.0);
                     c.put("plantShotsPerStack", 1);
                     c.put("plantCritChancePct", 50);
                     c.put("plantCritDamageMult", 4.0);
@@ -325,9 +340,10 @@ public final class CustomConfigCatalog {
                     c.put("zombieSpawnPoolMode", 4);
                     c.put("infiniteMowers", true);
                     c.put("plantFireRateMult", 4.0);
-                    c.put("plantFireRateScalePerShot", 1.12);
+                    c.put("plantFireRateScalePerShot", 1.08);
                     c.put("plantMaxFireRateMult", 150.0);
-                    c.put("plantGrowthCooldownSec", 1.0);
+                    c.put("plantGrowthTriggerMode", 1);
+                    c.put("plantGrowthCooldownSec", 0.0);
                     c.put("plantShotsPerStack", 1);
                     c.put("plantDamageMult", 3.0);
                     c.put("plantPierceCount", 3);

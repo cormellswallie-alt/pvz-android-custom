@@ -38,8 +38,15 @@ enum class PlantBonusEffect : int32_t
 	CHILL = 1,           // 寒冰减速
 	BUTTER = 2,          // 黄油定身
 	FIREBALL = 3,        // 烈焰火球（豌豆类自动升级火球+溅射）
-	KNOCKBACK = 4,       // 强力击退
+	KNOCKBACK = 4,       // 距离衰减击退
 	HYPNOTIZE = 5        // 25% 概率魅惑僵尸
+};
+
+enum class PlantGrowthTriggerMode : int32_t
+{
+	ON_KILL = 0,         // 本株植物击杀僵尸叠层（默认推荐）
+	ON_GLOBAL_KILL = 1,  // 全场击杀，全阵存活植物同步叠层
+	ON_ATTACK = 2        // 按攻击轮次叠层（每次开火成长）
 };
 
 struct PlantStatOverride
@@ -57,8 +64,9 @@ struct PlantStatOverride
 	float damageScalePerShot = -1.0f;   // <0 = 继承全局，1.0..5.0 = 每层伤害乘倍
 	float damageAddPerShot = -1.0f;     // <0 = 继承全局，0.0..500.0 = 每层伤害增加
 	float maxDamageMult = -1.0f;        // <0 = 继承全局，1.0..1000.0 = 动态伤害上限
+	int32_t growthTriggerMode = -1;     // <0 = 继承全局，0=本株击杀，1=全场击杀，2=攻击轮次
 	float growthCooldownSec = -1.0f;    // <0 = 继承全局，0.0..30.0 = 两次叠层最小冷却(秒)
-	int32_t shotsPerStack = 0;          // <=0 = 继承全局，1..100 = 每发射N轮叠1层
+	int32_t shotsPerStack = 0;          // <=0 = 继承全局，1..100 = 每触发N次(击杀N只/攻击N轮)叠1层
 
 	int32_t critChancePct = -1;         // <0 = 继承全局，0..100 = 暴击率(%)
 	float critDamageMult = -1.0f;       // <0 = 继承全局，1.5..20.0 = 暴击伤害倍率
@@ -90,7 +98,8 @@ struct EffectivePlantAdvancedStats
 	float damageScalePerShot = 1.0f;
 	float damageAddPerShot = 0.0f;
 	float maxDamageMult = 500.0f;
-	int32_t growthCooldownTicks = 80;
+	int32_t growthTriggerMode = 0;      // 0=ON_KILL, 1=ON_GLOBAL_KILL, 2=ON_ATTACK
+	int32_t growthCooldownTicks = 0;
 	int32_t shotsPerStack = 1;
 
 	int32_t critChancePct = 0;
@@ -151,8 +160,9 @@ struct CustomGameplayConfig
 	float plantDamageScalePerShot = 1.0f;   // 1.0..5.0
 	float plantDamageAddPerShot = 0.0f;     // 0.0..500.0
 	float plantMaxDamageMult = 500.0f;      // 1.0..1000.0
-	float plantGrowthCooldownSec = 0.8f;    // 0.0..30.0 (防高攻速雪崩瞬间满层，0=每发无CD)
-	int32_t plantShotsPerStack = 1;         // 1..100 (每N轮攻击叠1层)
+	int32_t plantGrowthTriggerMode = 0;     // 0=本株击杀叠层(默认), 1=全场击杀全队叠层, 2=攻击轮次叠层
+	float plantGrowthCooldownSec = 0.0f;    // 0.0..30.0 (击杀模式默认0s不漏杀；攻击模式可设0.5~2s)
+	int32_t plantShotsPerStack = 1;         // 1..100 (每击杀N只/每攻击N轮叠1层)
 	int32_t plantCritChancePct = 0;         // 0..100
 	float plantCritDamageMult = 2.0f;       // 1.5..20.0
 	int32_t plantMultishotCount = 1;        // 1..10

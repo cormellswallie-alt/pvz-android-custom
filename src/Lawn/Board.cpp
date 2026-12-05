@@ -9792,7 +9792,7 @@ bool Board::PlantingRequirementsMet(SeedType theSeedType)
 	}
 }
 
-int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius, int theRowRange, bool theBurn, int theDamageRangeFlags)
+int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius, int theRowRange, bool theBurn, int theDamageRangeFlags, PlantID theKillerPlantID)
 {
 	int aKilledZombies = 0;
 	for (Zombie* aZombie : mZombies)
@@ -9810,6 +9810,10 @@ int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius,
 
 			if (aRowDist <= theRowRange && aRowDist >= -theRowRange && GetCircleRectOverlap(theX, theY, theRadius, aZombieRect))
 			{
+				if (theKillerPlantID != PlantID::PLANTID_NULL)
+				{
+					aZombie->MarkCustomAttacker(theKillerPlantID);
+				}
 				if (theBurn)
 				{
 					aZombie->ApplyBurn();

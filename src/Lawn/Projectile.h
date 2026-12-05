@@ -83,6 +83,7 @@ public:
 	int32_t                 mCustomBonusEffect = 0;
 	float                   mCustomOriginX = -1.0f;
 	ZombieID                mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
+	PlantID                 mCustomSourcePlantID = PlantID::PLANTID_NULL;
 
 public:
 	Projectile();

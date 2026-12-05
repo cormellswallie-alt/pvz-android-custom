@@ -731,6 +731,8 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 					}
 				}
 
+				PlantID aSelfID = mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL;
+				aZombie->MarkCustomAttacker(aSelfID);
 				aZombie->TakeDamage(aDamage, theDamageFlags);
 				if (PvzCustom::IsCustomActive() && !aZombie->mDead && aAdv.bonusEffect > 0)
 				{
@@ -1027,6 +1029,7 @@ void Plant::StarFruitFire()
 			aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
 			aProjectile->mCustomBonusEffect = aAdv.bonusEffect;
 			aProjectile->mCustomOriginX = static_cast<float>(mX + 25);
+			aProjectile->mCustomSourcePlantID = mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL;
 
 			float aRad = DEG_TO_RAD(kBaseAnglesDeg[i] + aAngleOffset);
 			aProjectile->mVelX = cosf(aRad) * 3.33f;
@@ -1040,6 +1043,8 @@ void Plant::RecordCustomAttackVolley(float theVolleyFraction)
 	if (!PvzCustom::IsCustomActive())
 		return;
 	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+	if (aAdv.growthTriggerMode != static_cast<int32_t>(PvzCustom::PlantGrowthTriggerMode::ON_ATTACK))
+		return;
 	bool aHasGrowth = (aAdv.fireRateScalePerShot > 1.0001f || aAdv.fireRateAddPerShot > 0.0001f ||
 		aAdv.damageScalePerShot > 1.0001f || aAdv.damageAddPerShot > 0.0001f);
 	if (!aHasGrowth)
@@ -1054,6 +1059,35 @@ void Plant::RecordCustomAttackVolley(float theVolleyFraction)
 		return;
 
 	mCustomCycleAccum = 0.0f;
+	mCustomVolleyCounter++;
+	if (mCustomVolleyCounter >= std::max(1, aAdv.shotsPerStack))
+	{
+		mCustomVolleyCounter = 0;
+		if (mCustomShotCount < 1000000)
+			mCustomShotCount++;
+		mCustomGrowthCooldown = aAdv.growthCooldownTicks;
+	}
+}
+
+void Plant::RecordCustomKill(bool theIsGlobalKill)
+{
+	if (!PvzCustom::IsCustomActive())
+		return;
+	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+	bool aHasGrowth = (aAdv.fireRateScalePerShot > 1.0001f || aAdv.fireRateAddPerShot > 0.0001f ||
+		aAdv.damageScalePerShot > 1.0001f || aAdv.damageAddPerShot > 0.0001f);
+	if (!aHasGrowth)
+		return;
+
+	int32_t aExpectedMode = theIsGlobalKill
+		? static_cast<int32_t>(PvzCustom::PlantGrowthTriggerMode::ON_GLOBAL_KILL)
+		: static_cast<int32_t>(PvzCustom::PlantGrowthTriggerMode::ON_KILL);
+	if (aAdv.growthTriggerMode != aExpectedMode)
+		return;
+
+	if (mCustomGrowthCooldown > 0)
+		return;
+
 	mCustomVolleyCounter++;
 	if (mCustomVolleyCounter >= std::max(1, aAdv.shotsPerStack))
 	{
@@ -1650,6 +1684,7 @@ void Plant::UpdateTanglekelp()
 			Zombie* aZombie = mBoard->ZombieTryToGet(mTargetZombieID);
 			if (aZombie)
 			{
+				aZombie->NotifyCustomKill(PlantID::PLANTID_NULL);
 				aZombie->DieWithLoot();
 			}
 		}
@@ -1807,6 +1842,7 @@ void Plant::DoSquashDamage()
 			Rect aZombieRect = aZombie->GetZombieRect();
 			if (GetRectOverlap(aAttackRect, aZombieRect) > (aZombie->mZombieType == ZombieType::ZOMBIE_FOOTBALL ? -20 : 0))
 			{
+				aZombie->MarkCustomAttacker(mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL);
 				aZombie->TakeDamage(1800, 18U);
 			}
 		}
@@ -2182,9 +2218,11 @@ void Plant::UpdateChomper()
 				}
 			}
 
+			PlantID aSelfID = mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL;
 			if (doBite)
 			{
 				mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+				aZombie->MarkCustomAttacker(aSelfID);
 				aZombie->TakeDamage(40, 0U);
 				mState = PlantState::STATE_CHOMPER_BITING_MISSED;
 			}
@@ -2194,6 +2232,8 @@ void Plant::UpdateChomper()
 			}
 			else
 			{
+				aZombie->MarkCustomAttacker(aSelfID);
+				aZombie->NotifyCustomKill(aSelfID);
 				aZombie->DieWithLoot();
 				mState = PlantState::STATE_CHOMPER_BITING_GOT_ONE;
 			}
@@ -4645,6 +4685,7 @@ void Plant::BurnRow(int theRow)
 			continue;
 		if ((aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mRow == theRow) && aZombie->EffectedByDamage(aDamageRangeFlags))
 		{
+			aZombie->MarkCustomAttacker(mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL);
 			aZombie->RemoveColdEffects();
 			aZombie->ApplyBurn();
 		}
@@ -5147,6 +5188,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
 		aProjectile->mCustomBonusEffect = aAdv.bonusEffect;
 		aProjectile->mCustomOriginX = static_cast<float>(aOriginX);
+		aProjectile->mCustomSourcePlantID = mBoard ? static_cast<PlantID>(mBoard->mPlants.DataArrayGetID(this)) : PlantID::PLANTID_NULL;
 
 		if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
 			mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)

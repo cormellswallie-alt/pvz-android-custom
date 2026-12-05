@@ -200,6 +200,8 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	mPhaseCounter = 0;
 	mHitUmbrella = false;
 	mDroppedLoot = false;
+	mCustomKillCounted = false;
+	mCustomLastAttackerPlantID = PlantID::PLANTID_NULL;
 	mRelatedZombieID = ZombieID::ZOMBIEID_NULL;
 	mZombieRect = Rect(36, 0, 42, 115);
 	mZombieAttackRect = Rect(50, 0, 20, 115);
@@ -3532,6 +3534,7 @@ void Zombie::DropHead(unsigned int theDamageFlags)
 	}
 
 	mHasHead = false;
+	NotifyCustomKill();
 	SetupReanimForLostHead();
 	if (TestBit(theDamageFlags, DamageFlags::DAMAGE_DOESNT_LEAVE_BODY))
 	{
@@ -6599,6 +6602,7 @@ void Zombie::SquishAllInSquare(int theX, int theY, ZombieAttackType theAttackTyp
 
 void Zombie::ZamboniDeath(unsigned int theDamageFlags)
 {
+	NotifyCustomKill();
 	if (TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE))
 	{
 		mFlatTires = true;
@@ -6635,6 +6639,7 @@ void Zombie::ZamboniDeath(unsigned int theDamageFlags)
 
 void Zombie::CatapultDeath(unsigned int theDamageFlags)
 {
+	NotifyCustomKill();
 	if (TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE))
 	{
 		mApp->PlayFoley(FoleyType::FOLEY_TIRE_POP);
@@ -8664,6 +8669,9 @@ void Zombie::MowDown()
 	if (mDead || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_MOWERED || mZombieType == ZombieType::ZOMBIE_BOSS)
 		return;
 
+	mCustomLastAttackerPlantID = PlantID::PLANTID_NULL;
+	NotifyCustomKill(PlantID::PLANTID_NULL);
+
 	if (mZombieType == ZombieType::ZOMBIE_CATAPULT)
 	{
 		mApp->AddPvzpParticle(mPosX + 80.0f, mPosY + 60.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_CATAPULT_EXPLOSION);
@@ -8772,6 +8780,8 @@ void Zombie::ApplyBurn()
 		TakeDamage(1800, 18U);
 		return;
 	}
+
+	NotifyCustomKill();
 
 	if (mZombieType == ZombieType::ZOMBIE_SQUASH_HEAD && !mHasHead)
 	{
@@ -9005,6 +9015,8 @@ void Zombie::PlayDeathAnim(unsigned int theDamageFlags)
 {
 	if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_BURNED || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_MOWERED)
 		return;
+
+	NotifyCustomKill();
 
 	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 	if (aBodyReanim == nullptr || !aBodyReanim->TrackExists("anim_death"))
@@ -9725,6 +9737,47 @@ bool Zombie::IsDeadOrDying()
 		mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING ||
 		mZombiePhase == ZombiePhase::PHASE_ZOMBIE_BURNED ||
 		mZombiePhase == ZombiePhase::PHASE_ZOMBIE_MOWERED;
+}
+
+void Zombie::MarkCustomAttacker(PlantID thePlantID)
+{
+	if (!mCustomKillCounted && !IsDeadOrDying() && mHasHead && thePlantID != PlantID::PLANTID_NULL)
+	{
+		mCustomLastAttackerPlantID = thePlantID;
+	}
+}
+
+void Zombie::NotifyCustomKill(PlantID theKillerPlantID)
+{
+	if (mCustomKillCounted || mMindControlled || !mBoard || mFromWave == ZOMBIE_WAVE_UI)
+		return;
+	if (mApp && mApp->mGameScene != GameScenes::SCENE_PLAYING)
+		return;
+	mCustomKillCounted = true;
+
+	if (!PvzCustom::IsCustomActive())
+		return;
+
+	PlantID aResolvedKiller = (theKillerPlantID != PlantID::PLANTID_NULL)
+		? theKillerPlantID
+		: mCustomLastAttackerPlantID;
+
+	if (aResolvedKiller != PlantID::PLANTID_NULL)
+	{
+		Plant* aKiller = mBoard->mPlants.DataArrayTryToGet(aResolvedKiller);
+		if (aKiller && !aKiller->mDead && !aKiller->mSquished)
+		{
+			aKiller->RecordCustomKill(false);
+		}
+	}
+
+	for (Plant* aPlant : mBoard->mPlants)
+	{
+		if (aPlant && !aPlant->mDead && !aPlant->mSquished)
+		{
+			aPlant->RecordCustomKill(true);
+		}
+	}
 }
 
 void Zombie::UpdateZombieChimney()
