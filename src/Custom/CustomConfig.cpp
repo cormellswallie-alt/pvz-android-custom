@@ -35,7 +35,9 @@ std::atomic<bool> gPendingRefreshCooldowns{false};
 std::atomic<bool> gPendingSkipToNextWave{false};
 std::atomic<bool> gPendingKillAllZombies{false};
 std::atomic<bool> gPendingHealAllPlants{false};
+std::atomic<bool> gPendingRestartLevel{false};
 std::atomic<bool> gPendingViewportRefresh{false};
+std::atomic<bool> gPendingLevelRulesRefresh{false};
 
 // ---- Minimal self-contained JSON parser ----
 class MiniJsonParser
@@ -226,7 +228,7 @@ void ClampConfig(CustomGameplayConfig& c)
 	c.waveDensityMult = std::clamp(c.waveDensityMult, 0.2f, 10.0f);
 	c.firstWaveDelayMult = std::clamp(c.firstWaveDelayMult, 0.1f, 3.0f);
 	c.waveIntervalMult = std::clamp(c.waveIntervalMult, 0.1f, 3.0f);
-	c.zombieSpawnPoolMode = std::clamp(c.zombieSpawnPoolMode, 0, 4);
+	c.zombieSpawnPoolMode = std::clamp(c.zombieSpawnPoolMode, 0, 5);
 
 	c.plantCostMult = std::clamp(c.plantCostMult, 0.0f, 5.0f);
 	c.plantHpMult = std::clamp(c.plantHpMult, 0.1f, 100.0f);
@@ -391,6 +393,24 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		else if (key == "firstWaveDelayMult" && p.ParseNumber(dVal)) parsed.firstWaveDelayMult = static_cast<float>(dVal);
 		else if (key == "waveIntervalMult" && p.ParseNumber(dVal)) parsed.waveIntervalMult = static_cast<float>(dVal);
 		else if (key == "zombieSpawnPoolMode" && p.ParseNumber(dVal)) parsed.zombieSpawnPoolMode = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "customZombieTypes")
+		{
+			if (!p.Consume('[')) return false;
+			parsed.customZombieMask = 0;
+			if (!p.Consume(']'))
+			{
+				while (true)
+				{
+					double zId = 0.0;
+					if (!p.ParseNumber(zId)) return false;
+					int idx = static_cast<int>(std::lround(zId));
+					if (idx >= 0 && idx < CustomGameplayConfig::MAX_ZOMBIE_TYPES)
+						parsed.customZombieMask |= (1ULL << idx);
+					if (p.Consume(']')) break;
+					if (!p.Consume(',')) return false;
+				}
+			}
+		}
 		else if (key == "freePlantAnywhere" && p.ParseBool(bVal)) parsed.freePlantAnywhere = bVal;
 		else if (key == "disableFog" && p.ParseBool(bVal)) parsed.disableFog = bVal;
 		else if (key == "disableGraves" && p.ParseBool(bVal)) parsed.disableGraves = bVal;
@@ -500,6 +520,18 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"firstWaveDelayMult\": " << c.firstWaveDelayMult << ",\n";
 	os << "  \"waveIntervalMult\": " << c.waveIntervalMult << ",\n";
 	os << "  \"zombieSpawnPoolMode\": " << c.zombieSpawnPoolMode << ",\n";
+	os << "  \"customZombieTypes\": [";
+	bool firstCustomZ = true;
+	for (int i = 0; i < CustomGameplayConfig::MAX_ZOMBIE_TYPES; ++i)
+	{
+		if (c.customZombieMask & (1ULL << i))
+		{
+			if (!firstCustomZ) os << ", ";
+			firstCustomZ = false;
+			os << i;
+		}
+	}
+	os << "],\n";
 	os << "  \"freePlantAnywhere\": " << (c.freePlantAnywhere ? "true" : "false") << ",\n";
 	os << "  \"disableFog\": " << (c.disableFog ? "true" : "false") << ",\n";
 	os << "  \"disableGraves\": " << (c.disableGraves ? "true" : "false") << ",\n";
@@ -648,6 +680,8 @@ bool ApplyCustomConfigJson(const std::string& jsonStr, bool persistToDisk)
 	gStagedVersion.fetch_add(1, std::memory_order_release);
 	if (viewportChanged)
 		gPendingViewportRefresh.store(true, std::memory_order_release);
+	// Always trigger a live board level-rules refresh so mid-game edits take effect immediately
+	gPendingLevelRulesRefresh.store(true, std::memory_order_release);
 
 	if (persistToDisk && !gConfigFilePath.empty())
 	{
@@ -703,6 +737,11 @@ void RequestHealAllPlants()
 	gPendingHealAllPlants.store(true, std::memory_order_release);
 }
 
+void RequestRestartLevel()
+{
+	gPendingRestartLevel.store(true, std::memory_order_release);
+}
+
 int32_t ConsumePendingAddSun()
 {
 	return gPendingAddSun.exchange(0, std::memory_order_acq_rel);
@@ -728,9 +767,19 @@ bool ConsumePendingHealAllPlants()
 	return gPendingHealAllPlants.exchange(false, std::memory_order_acq_rel);
 }
 
+bool ConsumePendingRestartLevel()
+{
+	return gPendingRestartLevel.exchange(false, std::memory_order_acq_rel);
+}
+
 bool ConsumePendingViewportRefresh()
 {
 	return gPendingViewportRefresh.exchange(false, std::memory_order_acq_rel);
+}
+
+bool ConsumePendingLevelRulesRefresh()
+{
+	return gPendingLevelRulesRefresh.exchange(false, std::memory_order_acq_rel);
 }
 
 const CustomGameplayConfig& GetActiveConfig()
@@ -817,7 +866,32 @@ ZombieSpawnPoolMode GetEffectiveZombieSpawnPoolMode()
 {
 	if (!gActiveConfig.enabled)
 		return ZombieSpawnPoolMode::VANILLA;
-	return static_cast<ZombieSpawnPoolMode>(std::clamp(gActiveConfig.zombieSpawnPoolMode, 0, 4));
+	return static_cast<ZombieSpawnPoolMode>(std::clamp(gActiveConfig.zombieSpawnPoolMode, 0, 5));
+}
+
+uint64_t GetCustomZombieMask()
+{
+	return gActiveConfig.customZombieMask;
+}
+
+bool IsCustomZombieTypeSelected(ZombieType zombieType)
+{
+	int idx = static_cast<int>(zombieType);
+	if (idx < 0 || idx >= CustomGameplayConfig::MAX_ZOMBIE_TYPES)
+		return false;
+	return (gActiveConfig.customZombieMask & (1ULL << idx)) != 0;
+}
+
+float GetEffectiveWaveDensityMultiplier()
+{
+	if (!gActiveConfig.enabled)
+		return 1.0f;
+	float mult = gActiveConfig.waveDensityMult;
+	if (GetEffectiveGameplayMode() == CustomGameplayMode::HARDCORE_HORDE)
+		mult *= 1.5f;
+	else if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY)
+		mult *= 1.25f;
+	return std::clamp(mult, 0.2f, 15.0f);
 }
 
 int32_t GetEffectiveInitialSun(int32_t vanillaSun)

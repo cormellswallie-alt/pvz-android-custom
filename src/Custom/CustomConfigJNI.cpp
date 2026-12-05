@@ -70,6 +70,13 @@ Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeHealAllPlants(
 	PvzCustom::RequestHealAllPlants();
 }
 
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeRestartLevel(
+	JNIEnv* /*env*/, jclass /*clazz*/)
+{
+	PvzCustom::RequestRestartLevel();
+}
+
 } // extern "C"
 
 #endif

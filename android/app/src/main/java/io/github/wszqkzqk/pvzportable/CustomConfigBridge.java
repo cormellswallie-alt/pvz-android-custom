@@ -8,6 +8,7 @@ package io.github.wszqkzqk.pvzportable;
 import android.content.Context;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -33,6 +34,7 @@ public final class CustomConfigBridge {
     public static native void nativeSkipToNextWave();
     public static native void nativeKillAllZombies();
     public static native void nativeHealAllPlants();
+    public static native void nativeRestartLevel();
 
     public static File getConfigFile(Context context) {
         File dir = context.getExternalFilesDir(null);
@@ -68,6 +70,7 @@ public final class CustomConfigBridge {
             obj.put("firstWaveDelayMult", 1.0);
             obj.put("waveIntervalMult", 1.0);
             obj.put("zombieSpawnPoolMode", 0);
+            obj.put("customZombieTypes", new JSONArray());
             obj.put("freePlantAnywhere", false);
             obj.put("disableFog", false);
             obj.put("disableGraves", false);
@@ -211,6 +214,15 @@ public final class CustomConfigBridge {
         }
     }
 
+    public static boolean tryRestartLevel() {
+        try {
+            nativeRestartLevel();
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
     public static JSONObject ensureAllKeys(JSONObject src) {
         JSONObject def = createDefaultConfig();
         if (src == null) return def;
@@ -221,6 +233,7 @@ public final class CustomConfigBridge {
                 String k = it.next();
                 out.put(k, src.get(k));
             }
+            if (out.optJSONArray("customZombieTypes") == null) out.put("customZombieTypes", new JSONArray());
             if (out.optJSONObject("plants") == null) out.put("plants", new JSONObject());
             if (out.optJSONObject("zombies") == null) out.put("zombies", new JSONObject());
             return out;

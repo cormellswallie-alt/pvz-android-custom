@@ -34,13 +34,18 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public final class CustomSettingsDialog {
     // Modern Deep-Forest Emerald Palette
@@ -112,6 +117,10 @@ public final class CustomSettingsDialog {
     private NumberControl ncWaveIntervalMult;
     private Spinner spZombiePool;
     private TextView tvZombiePoolDesc;
+    private LinearLayout customZombiePickerBox;
+    private TextView tvCustomZombieCount;
+    private final Set<Integer> selectedCustomZombies = new HashSet<>();
+    private final Map<Integer, Button> customZombieButtons = new HashMap<>();
     private Switch swFreePlantAnywhere;
     private Switch swDisableFog;
     private Switch swDisableGraves;
@@ -536,8 +545,8 @@ public final class CustomSettingsDialog {
         panel.addView(c1);
 
         // Card 2: Waves & Zombie Pool
-        LinearLayout c2 = makeCard("🌊 波次编排与出怪池定制", "支持指定精确波数、刷怪密度、首波延迟与出怪阵容（新开/重开生效）", COLOR_CYAN);
-        ncExactWaveCount = addNumberControl(c2, "指定精确总波数", "填 0 = 按下方倍率缩放；填 1~100 = 强制本关总波数",
+        LinearLayout c2 = makeCard("🌊 波次编排与出怪池定制", "保存后当前关卡剩余波次、密度、出怪种类立即热生效！", COLOR_CYAN);
+        ncExactWaveCount = addNumberControl(c2, "指定精确总波数", "填 0 = 按下方倍率缩放；填 1~100 = 强制本关总波数（进度条左侧同步显示 当前/总波数）",
                 true, false, 0, 100, 5, "波",
                 new String[]{"按倍率(0)", "5波", "10波", "20波", "40波", "100波"},
                 new String[]{"0", "5", "10", "20", "40", "100"}, null);
@@ -545,7 +554,7 @@ public final class CustomSettingsDialog {
                 false, false, 0.2, 5.0, 0.25, "x",
                 new String[]{"0.5x", "1x", "1.5x", "2x", "3x"},
                 new String[]{"0.5", "1.0", "1.5", "2.0", "3.0"}, null);
-        ncWaveDensityMult = addNumberControl(c2, "每波僵尸密度倍率", "范围 0.2x ~ 10.0x（大幅提升单波僵尸点数）",
+        ncWaveDensityMult = addNumberControl(c2, "每波僵尸密度倍率", "直接按倍数放大每波实际出怪数量（0.2x ~ 10.0x，突破原版单波 50 上限）",
                 false, false, 0.2, 10.0, 0.5, "x",
                 new String[]{"0.5x", "1x", "2x", "3x", "5x", "10x"},
                 new String[]{"0.5", "1.0", "2.0", "3.0", "5.0", "10.0"}, null);
@@ -561,26 +570,119 @@ public final class CustomSettingsDialog {
         spZombiePool = addSpinnerRow(c2, "关卡出怪池模式", CustomConfigCatalog.ZOMBIE_POOL_NAMES);
         tvZombiePoolDesc = makeNoteText("");
         c2.addView(tvZombiePoolDesc);
+
+        // Collapsible Custom Zombie Types Multi-Select Panel (visible when mode == 5)
+        customZombiePickerBox = new LinearLayout(context);
+        customZombiePickerBox.setOrientation(LinearLayout.VERTICAL);
+        customZombiePickerBox.setPadding(dp(8), dp(8), dp(8), dp(8));
+        customZombiePickerBox.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER_HI, 10, 1f));
+        LinearLayout.LayoutParams czLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        czLp.setMargins(0, dp(4), 0, dp(4));
+        customZombiePickerBox.setLayoutParams(czLp);
+
+        tvCustomZombieCount = new TextView(context);
+        tvCustomZombieCount.setTextColor(COLOR_AMBER);
+        tvCustomZombieCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvCustomZombieCount.setTypeface(null, Typeface.BOLD);
+        tvCustomZombieCount.setPadding(0, 0, 0, dp(6));
+        customZombiePickerBox.addView(tvCustomZombieCount);
+
+        HorizontalScrollView qHsv = new HorizontalScrollView(context);
+        qHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout qRow = new LinearLayout(context);
+        qRow.setOrientation(LinearLayout.HORIZONTAL);
+        qRow.setPadding(0, 0, 0, dp(6));
+        addCustomZombieQuickBtn(qRow, "全部常用", new int[]{0, 2, 3, 4, 5, 6, 7, 8, 12, 15, 16, 17, 18, 21, 22, 23, 32});
+        addCustomZombieQuickBtn(qRow, "只选巨人", new int[]{23, 32});
+        addCustomZombieQuickBtn(qRow, "重甲精英", new int[]{4, 6, 7, 12, 21, 22, 23, 32});
+        addCustomZombieQuickBtn(qRow, "植物僵尸", new int[]{26, 27, 28, 29, 30, 31});
+        addCustomZombieQuickBtn(qRow, "清空", new int[]{});
+        qHsv.addView(qRow);
+        customZombiePickerBox.addView(qHsv);
+
+        int cols = isLandscape ? 4 : 3;
+        LinearLayout gridRow = null;
+        customZombieButtons.clear();
+        for (int i = 0; i < CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length; i++) {
+            if (i % cols == 0) {
+                gridRow = new LinearLayout(context);
+                gridRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.setMargins(0, 0, 0, dp(5));
+                customZombiePickerBox.addView(gridRow, rlp);
+            }
+            final int zId = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS[i];
+            CustomConfigCatalog.ZombieInfo zInfo = CustomConfigCatalog.findZombie(zId);
+            String shortName = (zInfo != null ? zInfo.name.replace("僵尸", "") : ("#" + zId));
+            if (shortName.isEmpty()) shortName = "普通";
+            Button btn = makePillButton(shortName, COLOR_CHIP_BG, COLOR_SUBTEXT, 11f);
+            btn.setSingleLine(true);
+            btn.setOnClickListener(v -> {
+                if (selectedCustomZombies.contains(zId)) {
+                    selectedCustomZombies.remove(zId);
+                } else {
+                    selectedCustomZombies.add(zId);
+                }
+                refreshCustomZombieGridVisuals();
+            });
+            customZombieButtons.put(zId, btn);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(32), 1f);
+            if (i % cols != 0) blp.setMargins(dp(4), 0, 0, 0);
+            gridRow.addView(btn, blp);
+        }
+        // Pad last row so buttons align evenly
+        int rem = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length % cols;
+        if (rem != 0 && gridRow != null) {
+            for (int k = rem; k < cols; k++) {
+                View spacer = new View(context);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(32), 1f);
+                slp.setMargins(dp(4), 0, 0, 0);
+                gridRow.addView(spacer, slp);
+            }
+        }
+        customZombiePickerBox.setVisibility(View.GONE);
+        c2.addView(customZombiePickerBox);
+
         spZombiePool.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 if (pos >= 0 && pos < CustomConfigCatalog.ZOMBIE_POOL_DESCS.length) {
                     tvZombiePoolDesc.setText(CustomConfigCatalog.ZOMBIE_POOL_DESCS[pos]);
                 }
+                customZombiePickerBox.setVisibility(pos == 5 ? View.VISIBLE : View.GONE);
             }
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
         panel.addView(c2);
 
         // Card 3: Terrain & Battlefield Rules
-        LinearLayout c3 = makeCard("🧱 地形机制与防线规则", "突破场地限制、迷雾、墓碑与小推车机制", COLOR_ACCENT);
+        LinearLayout c3 = makeCard("🧱 地形机制与防线规则", "突破场地限制、迷雾、墓碑与小推车机制（均支持局内即时生效）", COLOR_ACCENT);
         swFreePlantAnywhere = addSwitchRow(c3, "无视地形自由种植",
                 "跳过水池需睡莲、屋顶需花盆、墓碑/弹坑/冰道/未铺草地限制，且可直接种大部分紫卡升级植物");
         swDisableFog = addSwitchRow(c3, "迷雾关卡永久去雾（实时生效）",
                 "彻底清除黑夜泳池迷雾，全场视野清晰无遮挡");
-        swDisableGraves = addSwitchRow(c3, "禁止生成墓碑（新开关卡生效）",
-                "黑夜与墓碑关卡开局不再刷出墓碑");
+        swDisableGraves = addSwitchRow(c3, "禁止生成墓碑（局内保存立刻清墓碑）",
+                "黑夜与墓碑关卡开局不再刷出墓碑，局内开启也会立刻清除现有墓碑");
         swInfiniteMowers = addSwitchRow(c3, "无限小推车（全行配车 + 触发后自动补车）",
                 "每行都有推车保护，触发压过僵尸后立即滚入一辆全新小推车");
+
+        if (isInGame) {
+            Button btnRestart = makeActionButton("🔄 保存配置并重开当前关卡（从第 1 波全新体验）", 0xFF1E3342, 0xFF81D4FA);
+            btnRestart.setBackground(makeRoundRect(0xFF1E3342, COLOR_CYAN, 10, 1f));
+            btnRestart.setTypeface(null, Typeface.BOLD);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+            rlp.setMargins(0, dp(8), 0, 0);
+            btnRestart.setOnClickListener(v -> {
+                collectViewsIntoConfig();
+                CustomConfigBridge.saveAndApply(context, config, true);
+                CustomConfigBridge.tryRestartLevel();
+                Toast.makeText(context, "✓ 已保存配置并正在重新开始本关！", Toast.LENGTH_SHORT).show();
+                dialog.dismiss();
+            });
+            c3.addView(btnRestart, rlp);
+        }
         panel.addView(c3);
 
         return panel;
@@ -1009,7 +1111,7 @@ public final class CustomSettingsDialog {
             });
             liveCard.addView(row2);
 
-            LinearLayout row3 = makeRow(4, 0);
+            LinearLayout row3 = makeRow(4, 4);
             addLiveToolBtn(row3, "💚 全体植物满血", 0xFF1A3A28, COLOR_ACCENT, () -> {
                 boolean ok = CustomConfigBridge.tryHealAllPlants();
                 Toast.makeText(context, ok ? "场上全部植物已恢复满血！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
@@ -1019,6 +1121,16 @@ public final class CustomSettingsDialog {
                 Toast.makeText(context, ok ? "场上僵尸已清空！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
             });
             liveCard.addView(row3);
+
+            LinearLayout row4 = makeRow(4, 0);
+            addLiveToolBtn(row4, "🔄 保存并重开当前关卡", 0xFF1E3342, 0xFF81D4FA, () -> {
+                collectViewsIntoConfig();
+                CustomConfigBridge.saveAndApply(context, config, true);
+                boolean ok = CustomConfigBridge.tryRestartLevel();
+                Toast.makeText(context, ok ? "✓ 已保存并重新开始本关！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+                if (ok) dialog.dismiss();
+            });
+            liveCard.addView(row4);
 
             panel.addView(liveCard);
         }
@@ -1182,6 +1294,15 @@ public final class CustomSettingsDialog {
             int zPool = clampInt(config.optInt("zombieSpawnPoolMode", 0), 0, CustomConfigCatalog.ZOMBIE_POOL_NAMES.length - 1);
             spZombiePool.setSelection(zPool);
             tvZombiePoolDesc.setText(CustomConfigCatalog.ZOMBIE_POOL_DESCS[zPool]);
+            customZombiePickerBox.setVisibility(zPool == 5 ? View.VISIBLE : View.GONE);
+            selectedCustomZombies.clear();
+            JSONArray czArr = config.optJSONArray("customZombieTypes");
+            if (czArr != null) {
+                for (int i = 0; i < czArr.length(); i++) {
+                    selectedCustomZombies.add(czArr.optInt(i, -1));
+                }
+            }
+            refreshCustomZombieGridVisuals();
             swFreePlantAnywhere.setChecked(config.optBoolean("freePlantAnywhere", false));
             swDisableFog.setChecked(config.optBoolean("disableFog", false));
             swDisableGraves.setChecked(config.optBoolean("disableGraves", false));
@@ -1256,6 +1377,13 @@ public final class CustomSettingsDialog {
             config.put("firstWaveDelayMult", ncFirstWaveDelay.getDoubleOr(1.0));
             config.put("waveIntervalMult", ncWaveIntervalMult.getDoubleOr(1.0));
             config.put("zombieSpawnPoolMode", spZombiePool.getSelectedItemPosition());
+            JSONArray czOut = new JSONArray();
+            for (int zId : CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS) {
+                if (selectedCustomZombies.contains(zId)) {
+                    czOut.put(zId);
+                }
+            }
+            config.put("customZombieTypes", czOut);
             config.put("freePlantAnywhere", swFreePlantAnywhere.isChecked());
             config.put("disableFog", swDisableFog.isChecked());
             config.put("disableGraves", swDisableGraves.isChecked());
@@ -1287,6 +1415,43 @@ public final class CustomSettingsDialog {
             config.put("zombieSpeedMult", ncZombieSpeed.getDoubleOr(1.0));
             config.put("zombieDamageMult", ncZombieDmg.getDoubleOr(1.0));
         } catch (JSONException ignored) {}
+    }
+
+    private void addCustomZombieQuickBtn(LinearLayout row, String label, int[] ids) {
+        Button b = makePillButton(label, COLOR_CHIP_BG, COLOR_CYAN, 11f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(6), 0);
+        b.setOnClickListener(v -> {
+            selectedCustomZombies.clear();
+            for (int id : ids) selectedCustomZombies.add(id);
+            refreshCustomZombieGridVisuals();
+        });
+        row.addView(b, lp);
+    }
+
+    private void refreshCustomZombieGridVisuals() {
+        int count = 0;
+        for (int zId : CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS) {
+            boolean checked = selectedCustomZombies.contains(zId);
+            if (checked) count++;
+            Button b = customZombieButtons.get(zId);
+            if (b != null) {
+                CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(zId);
+                String shortName = (info != null ? info.name.replace("僵尸", "") : ("#" + zId));
+                if (shortName.isEmpty()) shortName = "普通";
+                b.setText(checked ? ("✓ " + shortName) : shortName);
+                b.setTextColor(checked ? Color.WHITE : COLOR_SUBTEXT);
+                b.setBackground(makeRoundRect(
+                        checked ? COLOR_CHIP_ACTIVE : COLOR_CHIP_BG,
+                        checked ? COLOR_ACCENT : COLOR_BORDER, 9, checked ? 1.2f : 0.7f));
+            }
+        }
+        if (tvCustomZombieCount != null) {
+            tvCustomZombieCount.setText(count > 0
+                    ? ("已勾选 " + count + " 种出怪僵尸（未选地形合法怪时自动回退普通僵尸）：")
+                    : "⚠️ 尚未勾选任何僵尸（请至少点选 1 种，否则默认出普通僵尸）：");
+        }
     }
 
     // ==================== DYNAMIC FORMULA PREVIEW ====================

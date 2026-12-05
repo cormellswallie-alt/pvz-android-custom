@@ -1565,52 +1565,74 @@ void LawnApp::UpdateFrames()
 		mWidgetManager->MarkAllDirty();
 	}
 
-	if (mBoard && mGameScene == GameScenes::SCENE_PLAYING)
+	if (mBoard && (mGameScene == GameScenes::SCENE_PLAYING || mGameScene == GameScenes::SCENE_LEVEL_INTRO))
 	{
-		int32_t aBonusSun = PvzCustom::ConsumePendingAddSun();
-		if (aBonusSun != 0)
+		if (PvzCustom::ConsumePendingRestartLevel())
 		{
-			mBoard->AddSunMoney(aBonusSun);
+			(void)PvzCustom::ConsumePendingLevelRulesRefresh();
+			(void)PvzCustom::ConsumePendingAddSun();
+			(void)PvzCustom::ConsumePendingRefreshCooldowns();
+			(void)PvzCustom::ConsumePendingSkipToNextWave();
+			(void)PvzCustom::ConsumePendingKillAllZombies();
+			(void)PvzCustom::ConsumePendingHealAllPlants();
+			PreNewGame(mGameMode, false);
 		}
-		if (PvzCustom::ConsumePendingRefreshCooldowns() && mBoard->mSeedBank)
+		else
 		{
-			for (int i = 0; i < mBoard->mSeedBank->mNumPackets; i++)
+			if (PvzCustom::ConsumePendingLevelRulesRefresh())
 			{
-				SeedPacket& aPkt = mBoard->mSeedBank->mSeedPackets[i];
-				if (aPkt.mRefreshing)
+				mBoard->ApplyLiveCustomLevelRules(false);
+			}
+			if (mGameScene == GameScenes::SCENE_PLAYING)
+			{
+				int32_t aBonusSun = PvzCustom::ConsumePendingAddSun();
+				if (aBonusSun != 0)
 				{
-					aPkt.mRefreshCounter = 0;
-					aPkt.mRefreshing = false;
-					aPkt.Activate();
+					mBoard->AddSunMoney(aBonusSun);
 				}
-			}
-		}
-		if (PvzCustom::ConsumePendingSkipToNextWave())
-		{
-			if (mBoard->mCurrentWave < mBoard->mNumWaves && !mBoard->HasLevelAwardDropped())
-			{
-				mBoard->mHugeWaveCountDown = 0;
-				mBoard->mZombieCountDown = 6;
-			}
-		}
-		if (PvzCustom::ConsumePendingKillAllZombies())
-		{
-			mBoard->RemoveAllZombies();
-		}
-		if (PvzCustom::ConsumePendingHealAllPlants())
-		{
-			for (Plant* aPlant : mBoard->mPlants)
-			{
-				if (!aPlant->mDead && aPlant->mPlantMaxHealth > 0)
+				if (PvzCustom::ConsumePendingRefreshCooldowns() && mBoard->mSeedBank)
 				{
-					aPlant->mPlantHealth = aPlant->mPlantMaxHealth;
-					aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 25);
+					for (int i = 0; i < mBoard->mSeedBank->mNumPackets; i++)
+					{
+						SeedPacket& aPkt = mBoard->mSeedBank->mSeedPackets[i];
+						if (aPkt.mRefreshing)
+						{
+							aPkt.mRefreshCounter = 0;
+							aPkt.mRefreshing = false;
+							aPkt.Activate();
+						}
+					}
+				}
+				if (PvzCustom::ConsumePendingSkipToNextWave())
+				{
+					if (mBoard->mCurrentWave < mBoard->mNumWaves && !mBoard->HasLevelAwardDropped())
+					{
+						mBoard->mHugeWaveCountDown = 0;
+						mBoard->mZombieCountDown = 6;
+					}
+				}
+				if (PvzCustom::ConsumePendingKillAllZombies())
+				{
+					mBoard->RemoveAllZombies();
+				}
+				if (PvzCustom::ConsumePendingHealAllPlants())
+				{
+					for (Plant* aPlant : mBoard->mPlants)
+					{
+						if (!aPlant->mDead && aPlant->mPlantMaxHealth > 0)
+						{
+							aPlant->mPlantHealth = aPlant->mPlantMaxHealth;
+							aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 25);
+						}
+					}
 				}
 			}
 		}
 	}
 	else
 	{
+		(void)PvzCustom::ConsumePendingRestartLevel();
+		(void)PvzCustom::ConsumePendingLevelRulesRefresh();
 		(void)PvzCustom::ConsumePendingAddSun();
 		(void)PvzCustom::ConsumePendingRefreshCooldowns();
 		(void)PvzCustom::ConsumePendingSkipToNextWave();

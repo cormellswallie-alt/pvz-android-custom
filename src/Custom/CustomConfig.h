@@ -28,7 +28,8 @@ enum class ZombieSpawnPoolMode : int32_t
 	ALL_STARS = 1,       // 全图鉴大乱斗（自动按地形适配）
 	BASIC_SWARM = 2,     // 纯基础尸潮（普僵/路障/铁桶/撑杆）
 	ELITE_ARMOR = 3,     // 高甲精英团（铁桶/铁门/橄榄/舞王/冰车/扶梯/巨人）
-	GARGANTUAR_RUSH = 4  // 巨人狂潮（巨人/红眼巨人/小鬼/投篮车）
+	GARGANTUAR_RUSH = 4, // 巨人狂潮（巨人/红眼巨人/小鬼/投篮车）
+	CUSTOM_SELECTION = 5 // 自定义自由勾选出怪种类
 };
 
 enum class PlantBonusEffect : int32_t
@@ -126,7 +127,8 @@ struct CustomGameplayConfig
 	float waveDensityMult = 1.0f;       // 0.2..10.0 (zombie points per wave)
 	float firstWaveDelayMult = 1.0f;    // 0.1..3.0
 	float waveIntervalMult = 1.0f;      // 0.1..3.0
-	int32_t zombieSpawnPoolMode = 0;    // 0..4 ZombieSpawnPoolMode
+	int32_t zombieSpawnPoolMode = 0;    // 0..5 ZombieSpawnPoolMode
+	uint64_t customZombieMask = 0;      // Bitmask of selected ZombieType when mode == CUSTOM_SELECTION
 	bool freePlantAnywhere = false;     // 无视水池/屋顶/墓碑/弹坑/冰道/未铺草地限制自由种植
 	bool disableFog = false;            // 迷雾关卡永久去雾
 	bool disableGraves = false;         // 禁止生成墓碑
@@ -177,13 +179,16 @@ void RequestRefreshCooldowns();
 void RequestSkipToNextWave();
 void RequestKillAllZombies();
 void RequestHealAllPlants();
+void RequestRestartLevel();
 
 int32_t ConsumePendingAddSun();
 bool ConsumePendingRefreshCooldowns();
 bool ConsumePendingSkipToNextWave();
 bool ConsumePendingKillAllZombies();
 bool ConsumePendingHealAllPlants();
+bool ConsumePendingRestartLevel();
 bool ConsumePendingViewportRefresh();
+bool ConsumePendingLevelRulesRefresh();
 
 // Hot-path queries (game thread only, reads lock-free snapshot)
 const CustomGameplayConfig& GetActiveConfig();
@@ -200,6 +205,9 @@ bool IsDisableFogEnabled();
 bool IsDisableGravesEnabled();
 bool IsInfiniteMowersEnabled();
 ZombieSpawnPoolMode GetEffectiveZombieSpawnPoolMode();
+uint64_t GetCustomZombieMask();
+bool IsCustomZombieTypeSelected(ZombieType zombieType);
+float GetEffectiveWaveDensityMultiplier();
 
 int32_t GetEffectiveInitialSun(int32_t vanillaSun);
 int32_t GetEffectiveSunValue(int32_t vanillaValue);

@@ -18,6 +18,7 @@
   "firstWaveDelayMult": 1.0,
   "waveIntervalMult": 1.0,
   "zombieSpawnPoolMode": 0,
+  "customZombieTypes": [],
   "freePlantAnywhere": false,
   "disableFog": false,
   "disableGraves": false,

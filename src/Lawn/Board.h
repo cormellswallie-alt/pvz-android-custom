@@ -162,6 +162,7 @@ public:
 	ParticleSystemID				mIceParticleID[MAX_GRID_SIZE_Y];
 	PvzpSmoothArray					mRowPickingArray[MAX_GRID_SIZE_Y];
 	ZombieType						mZombiesInWave[MAX_ZOMBIE_WAVES][MAX_ZOMBIES_IN_WAVE];
+	int32_t							mCustomWaveExtraSpawn[MAX_ZOMBIE_WAVES] = {};
 	bool							mZombieAllowed[100];
 	int32_t							mSunCountDown;
 	int32_t							mNumSunsFallen;
@@ -374,6 +375,11 @@ public:
 	bool							IsZombieWaveDistributionOk();
 	void							PickBackground();
 	void							InitZombieWaves();
+	int								GetVanillaBaseWaveCount();
+	bool							HasValidRowForZombie(ZombieType theZombieType);
+	void							ApplyCustomZombieAllowedPool();
+	void							BuildZombieWavesFrom(int theStartWave);
+	void							ApplyLiveCustomLevelRules(bool theFromLoadGame);
 	void							InitSurvivalStage();
 	static int			MakeRenderOrder(RenderLayer theRenderLayer, int theRow, int theLayerOffset);
 	void							UpdateGame();
