@@ -1585,11 +1585,37 @@ void LawnApp::UpdateFrames()
 				}
 			}
 		}
+		if (PvzCustom::ConsumePendingSkipToNextWave())
+		{
+			if (mBoard->mCurrentWave < mBoard->mNumWaves && !mBoard->HasLevelAwardDropped())
+			{
+				mBoard->mHugeWaveCountDown = 0;
+				mBoard->mZombieCountDown = 6;
+			}
+		}
+		if (PvzCustom::ConsumePendingKillAllZombies())
+		{
+			mBoard->RemoveAllZombies();
+		}
+		if (PvzCustom::ConsumePendingHealAllPlants())
+		{
+			for (Plant* aPlant : mBoard->mPlants)
+			{
+				if (!aPlant->mDead && aPlant->mPlantMaxHealth > 0)
+				{
+					aPlant->mPlantHealth = aPlant->mPlantMaxHealth;
+					aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 25);
+				}
+			}
+		}
 	}
 	else
 	{
 		(void)PvzCustom::ConsumePendingAddSun();
 		(void)PvzCustom::ConsumePendingRefreshCooldowns();
+		(void)PvzCustom::ConsumePendingSkipToNextWave();
+		(void)PvzCustom::ConsumePendingKillAllZombies();
+		(void)PvzCustom::ConsumePendingHealAllPlants();
 	}
 
 	if ((!mActive || mMinimized) && mBoard)

@@ -80,9 +80,9 @@ Board::Board(LawnApp* theApp)
 
 	mZombies.DataArrayInitialize(1024U, "zombies");
 	mPlants.DataArrayInitialize(1024U, "plants");
-	mProjectiles.DataArrayInitialize(1024U, "projectiles");
-	mCoins.DataArrayInitialize(1024U, "coins");
-	mLawnMowers.DataArrayInitialize(32U, "lawnmowers");
+	mProjectiles.DataArrayInitialize(4096U, "projectiles");
+	mCoins.DataArrayInitialize(2048U, "coins");
+	mLawnMowers.DataArrayInitialize(64U, "lawnmowers");
 	mGridItems.DataArrayInitialize(128U, "griditems");
 
 	mApp->mEffectSystem->EffectSystemFreeAll();
@@ -487,6 +487,9 @@ GridItem* Board::AddAGraveStone(int theGridX, int theGridY)
 
 void Board::AddGraveStones(int theGridX, int theCount, MTRand& theLevelRNG)
 {
+	if (PvzCustom::IsDisableGravesEnabled())
+		return;
+
 	PVZP_ASSERT(theCount <= MAX_GRID_SIZE_Y);
 
 	// Clamp theCount to the number of squares that can hold a grave stone, otherwise the loop below would never terminate
@@ -550,7 +553,8 @@ void ZombiePickerInit(ZombiePicker* theZombiePicker)
 
 void Board::PutZombieInWave(ZombieType theZombieType, int theWaveNumber, ZombiePicker* theZombiePicker)
 {
-	PVZP_ASSERT(theWaveNumber < MAX_ZOMBIE_WAVES && theZombiePicker->mZombieCount < MAX_ZOMBIES_IN_WAVE);
+	if (theWaveNumber < 0 || theWaveNumber >= MAX_ZOMBIE_WAVES || theZombiePicker->mZombieCount >= MAX_ZOMBIES_IN_WAVE)
+		return;
 	mZombiesInWave[theWaveNumber][theZombiePicker->mZombieCount++] = theZombieType;
 	if (theZombiePicker->mZombieCount < MAX_ZOMBIES_IN_WAVE)
 	{
@@ -1163,6 +1167,8 @@ bool Board::IsZombieWaveDistributionOk()
 {
 	if (!mApp->IsAdventureMode())
 		return true;
+	if (PvzCustom::GetEffectiveZombieSpawnPoolMode() != PvzCustom::ZombieSpawnPoolMode::VANILLA)
+		return true;
 
 	int aZombieTypeCount[ZombieType::NUM_ZOMBIE_TYPES] = { 0 };
 	for (int aWave = 0; aWave < mNumWaves; aWave++)
@@ -1202,6 +1208,77 @@ void Board::InitZombieWaves()
 	{
 		mChallenge->InitZombieWaves();
 	}
+
+	PvzCustom::ZombieSpawnPoolMode aPoolMode = PvzCustom::GetEffectiveZombieSpawnPoolMode();
+	if (aPoolMode != PvzCustom::ZombieSpawnPoolMode::VANILLA &&
+		!mApp->IsFinalBossLevel() && !mApp->IsIZombieLevel() &&
+		!mApp->IsWhackAZombieLevel() && !mApp->IsBungeeBlitzLevel() &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+		mApp->mGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM)
+	{
+		memset(mZombieAllowed, false, sizeof(mZombieAllowed));
+		bool aHasPool = StageHasPool();
+		bool aHasRoof = StageHasRoof();
+		switch (aPoolMode)
+		{
+		case PvzCustom::ZombieSpawnPoolMode::ALL_STARS:
+			mZombieAllowed[ZombieType::ZOMBIE_NORMAL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_TRAFFIC_CONE] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_POLEVAULTER] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_PAIL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_NEWSPAPER] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_DOOR] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_FOOTBALL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_JACK_IN_THE_BOX] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_BALLOON] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_POGO] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_LADDER] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_CATAPULT] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_GARGANTUAR] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_REDEYE_GARGANTUAR] = true;
+			if (!aHasRoof)
+			{
+				mZombieAllowed[ZombieType::ZOMBIE_DANCER] = true;
+				mZombieAllowed[ZombieType::ZOMBIE_ZAMBONI] = true;
+				mZombieAllowed[ZombieType::ZOMBIE_DIGGER] = true;
+			}
+			if (aHasPool)
+			{
+				mZombieAllowed[ZombieType::ZOMBIE_SNORKEL] = true;
+				mZombieAllowed[ZombieType::ZOMBIE_DOLPHIN_RIDER] = true;
+			}
+			break;
+		case PvzCustom::ZombieSpawnPoolMode::BASIC_SWARM:
+			mZombieAllowed[ZombieType::ZOMBIE_NORMAL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_TRAFFIC_CONE] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_POLEVAULTER] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_PAIL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_NEWSPAPER] = true;
+			break;
+		case PvzCustom::ZombieSpawnPoolMode::ELITE_ARMOR:
+			mZombieAllowed[ZombieType::ZOMBIE_PAIL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_DOOR] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_FOOTBALL] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_LADDER] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_CATAPULT] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_GARGANTUAR] = true;
+			if (!aHasRoof)
+			{
+				mZombieAllowed[ZombieType::ZOMBIE_DANCER] = true;
+				mZombieAllowed[ZombieType::ZOMBIE_ZAMBONI] = true;
+			}
+			break;
+		case PvzCustom::ZombieSpawnPoolMode::GARGANTUAR_RUSH:
+			mZombieAllowed[ZombieType::ZOMBIE_GARGANTUAR] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_REDEYE_GARGANTUAR] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_CATAPULT] = true;
+			mZombieAllowed[ZombieType::ZOMBIE_FOOTBALL] = true;
+			break;
+		default:
+			break;
+		}
+	}
+
 	PickZombieWaves();
 	PVZP_ASSERT(IsZombieWaveDistributionOk());
 
@@ -1220,6 +1297,7 @@ void Board::InitZombieWaves()
 	{
 		mZombieCountDown = ZOMBIE_COUNTDOWN_FIRST_WAVE;
 	}
+	mZombieCountDown = PvzCustom::GetEffectiveFirstWaveCountdown(mZombieCountDown);
 
 	mZombieHealthWaveStart = 0;
 	mLastBungeeWave = 0;
@@ -1606,16 +1684,20 @@ void Board::PlaceRake()
 void Board::InitLawnMowers()
 {
 	GameMode aGameMode = mApp->mGameMode;
+	bool aInfiniteMowers = PvzCustom::IsInfiniteMowersEnabled();
 	// levels that never have lawn mowers
 	if (aGameMode == GameMode::GAMEMODE_CHALLENGE_BEGHOULED || aGameMode == GameMode::GAMEMODE_CHALLENGE_BEGHOULED_TWIST ||
 		aGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || aGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM ||
 		aGameMode == GameMode::GAMEMODE_CHALLENGE_LAST_STAND || aGameMode == GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM ||
-		mApp->IsSquirrelLevel() || mApp->IsIZombieLevel() || (StageHasRoof() && !mApp->mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_ROOF_CLEANER]))
+		mApp->IsSquirrelLevel() || mApp->IsIZombieLevel() ||
+		(!aInfiniteMowers && StageHasRoof() && !mApp->mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_ROOF_CLEANER]))
 		return;
 
+	int aMaxRows = StageHas6Rows() ? 6 : 5;
 	for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
 	{
-		if ((aGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED && aRow <= 4) ||
+		if ((aInfiniteMowers && aRow < aMaxRows) ||
+			(aGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED && aRow <= 4) ||
 			(mApp->IsAdventureMode() && mLevel == 35) ||   // no row check here, so adventure 4-5 gets mowers on all 6 rows
 			(!mApp->IsScaryPotterLevel() && mPlantRow[aRow] != PlantRowType::PLANTROW_DIRT))  // Scary Potter levels only have dirt rows, so they get no mowers
 		{
@@ -1973,6 +2055,8 @@ void Board::ClearAdvice(AdviceType theHelpIndex)
 
 Coin* Board::AddCoin(int theX, int theY, CoinType theCoinType, CoinMotion theCoinMotion)
 {
+	if (mCoins.mSize >= mCoins.mMaxSize - 4)
+		return nullptr;
 	Coin* aCoin = mCoins.DataArrayAlloc();
 	aCoin->CoinInitialize(theX, theY, theCoinType, theCoinMotion);
 	if (mApp->IsFirstTimeAdventureMode() && mLevel == 1)
@@ -2361,6 +2445,8 @@ bool Board::HasValidCobCannonSpot()
 
 Projectile* Board::AddProjectile(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType)
 {
+	if (mProjectiles.mSize >= mProjectiles.mMaxSize - 4)
+		return nullptr;
 	Projectile* aProjectile = mProjectiles.DataArrayAlloc();
 	aProjectile->ProjectileInitialize(theX, theY, theRenderOrder, theRow, theProjectileType);
 	return aProjectile;
@@ -2440,6 +2526,7 @@ ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePi
 
 		const ZombieDefinition& aZombieDef = GetZombieDefinition((ZombieType)aZombieType);
 
+		bool aCustomPool = PvzCustom::GetEffectiveZombieSpawnPoolMode() != PvzCustom::ZombieSpawnPoolMode::VANILLA;
 		// Exclude zombie types that fail the spawn restrictions or exceed the remaining points
 		GameMode aGameMode = mApp->mGameMode;
 		// In endless mode bungee zombies only appear in flag waves
@@ -2452,9 +2539,9 @@ ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePi
 		}
 		else if (aGameMode != GameMode::GAMEMODE_CHALLENGE_POGO_PARTY && aGameMode != GameMode::GAMEMODE_CHALLENGE_BOBSLED_BONANZA && aGameMode != GameMode::GAMEMODE_CHALLENGE_AIR_RAID)
 		{
-			int aFirstAllowedWave = aZombieDef.mFirstAllowedWave;
+			int aFirstAllowedWave = aCustomPool ? 1 : aZombieDef.mFirstAllowedWave;
 			// Endless mode gradually moves the first allowed wave earlier
-			if (mApp->IsSurvivalEndless(aGameMode))
+			if (mApp->IsSurvivalEndless(aGameMode) && !aCustomPool)
 			{
 				int aFlags = GetSurvivalFlagsCompleted();
 				int aAllowedWave = aFirstAllowedWave - PvzpAnimateCurve(18, 50, aFlags, 0, 15, PvzpCurves::CURVE_LINEAR);
@@ -2511,6 +2598,25 @@ ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePi
 		aZombieWeightArray[aPickCount].mItem = aZombieType;
 		aZombieWeightArray[aPickCount].mWeight = aPickWeight;
 		aPickCount++;
+	}
+
+	if (aPickCount == 0)
+	{
+		// Fallback when wave points are lower than every zombie in a custom elite/gargantuar pool
+		ZombieType aCheapest = ZombieType::ZOMBIE_NORMAL;
+		int aMinVal = 999999;
+		for (int t = ZombieType::ZOMBIE_NORMAL; t < ZombieType::NUM_ZOMBIE_TYPES; t++)
+		{
+			if (!mZombieAllowed[t])
+				continue;
+			const ZombieDefinition& aDef = GetZombieDefinition((ZombieType)t);
+			if (aDef.mPickWeight > 0 && aDef.mZombieValue < aMinVal)
+			{
+				aMinVal = aDef.mZombieValue;
+				aCheapest = (ZombieType)t;
+			}
+		}
+		return aCheapest;
 	}
 
 	return (ZombieType)PvzpPickFromWeightedArray(aZombieWeightArray, aPickCount);
@@ -2772,7 +2878,8 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 
 		return PlantingReason::PLANTING_OK;
 	}
-	if (aHasGrave)
+	bool aFreePlant = PvzCustom::IsFreePlantAnywhereEnabled();
+	if (aHasGrave && !aFreePlant)
 	{
 		return Plant::IsFlying(theSeedType) ? PlantingReason::PLANTING_OK : PlantingReason::PLANTING_NOT_ON_GRAVE;
 	}
@@ -2789,23 +2896,23 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 		aHasLilypad = aUnderPlant->mSeedType == SeedType::SEED_LILYPAD;
 		aHasFlowerPot = aUnderPlant->mSeedType == SeedType::SEED_FLOWERPOT;
 	}
-	if (GetCraterAt(theGridX, theGridY))
+	if (GetCraterAt(theGridX, theGridY) && !aFreePlant)
 	{
 		return PlantingReason::PLANTING_NOT_ON_CRATER;
 	}
-	if (GetScaryPotAt(theGridX, theGridY) || IsIceAt(theGridX, theGridY))
+	if (GetScaryPotAt(theGridX, theGridY) || (IsIceAt(theGridX, theGridY) && !aFreePlant))
 	{
 		return PlantingReason::PLANTING_NOT_HERE;
 	}
 	GridSquareType aGridSquare = mGridSquareType[theGridX][theGridY];
-	if (aGridSquare == GridSquareType::GRIDSQUARE_DIRT || aGridSquare == GridSquareType::GRIDSQUARE_NONE)
+	if ((aGridSquare == GridSquareType::GRIDSQUARE_DIRT && !aFreePlant) || aGridSquare == GridSquareType::GRIDSQUARE_NONE)
 	{
 		return PlantingReason::PLANTING_NOT_HERE;
 	}
 	Plant* aNormalPlant = aPlantOnLawn.mNormalPlant;
 	if (theSeedType == SeedType::SEED_LILYPAD || theSeedType == SeedType::SEED_TANGLEKELP || theSeedType == SeedType::SEED_SEASHROOM)
 	{
-		if (!IsPoolSquare(theGridX, theGridY))
+		if (!IsPoolSquare(theGridX, theGridY) && !aFreePlant)
 		{
 			return PlantingReason::PLANTING_ONLY_IN_POOL;
 		}
@@ -2818,14 +2925,14 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	}
 	if (theSeedType == SeedType::SEED_SPIKEWEED || theSeedType == SeedType::SEED_SPIKEROCK)
 	{
-		if (aGridSquare == GridSquareType::GRIDSQUARE_POOL || StageHasRoof() || aUnderPlant)
+		if (!aFreePlant && (aGridSquare == GridSquareType::GRIDSQUARE_POOL || StageHasRoof() || aUnderPlant))
 		{
 			return PlantingReason::PLANTING_NEEDS_GROUND;
 		}
 	}
 	// non-aquatic plants need a lily pad on water, but a pumpkin shell may go on a cattail
 	Plant* aPumpkinPlant = aPlantOnLawn.mPumpkinPlant;
-	if (aGridSquare == GridSquareType::GRIDSQUARE_POOL && !aHasLilypad && theSeedType != SeedType::SEED_CATTAIL)
+	if (!aFreePlant && aGridSquare == GridSquareType::GRIDSQUARE_POOL && !aHasLilypad && theSeedType != SeedType::SEED_CATTAIL)
 	{
 		if (!aNormalPlant || aNormalPlant->mSeedType != SeedType::SEED_CATTAIL || theSeedType != SeedType::SEED_PUMPKINSHELL)
 		{
@@ -2836,7 +2943,7 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	{
 		return (aNormalPlant || aUnderPlant || aPumpkinPlant) ? PlantingReason::PLANTING_NOT_HERE : PlantingReason::PLANTING_OK;
 	}
-	if (StageHasRoof() && !aHasFlowerPot)
+	if (!aFreePlant && StageHasRoof() && !aHasFlowerPot)
 	{
 		return PlantingReason::PLANTING_NEEDS_POT;
 	}
@@ -2915,8 +3022,8 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 		return PlantingReason::PLANTING_NOT_HERE;
 	}
 
-	// the easy planting cheat skips the upgrade requirement
-	if (!mApp->mEasyPlantingCheat && Plant::IsUpgrade(theSeedType))
+	// the easy planting cheat (or custom freePlantAnywhere) skips the upgrade requirement (except 2-tile Cob Cannon)
+	if (!mApp->mEasyPlantingCheat && !(aFreePlant && theSeedType != SeedType::SEED_COBCANNON) && Plant::IsUpgrade(theSeedType))
 	{
 		return PlantingReason::PLANTING_NEEDS_UPGRADE;
 	}
@@ -5407,6 +5514,10 @@ void Board::UpdateZombieSpawning()
 				mZombieCountDown = ZOMBIE_COUNTDOWN + Rand(ZOMBIE_COUNTDOWN_RANGE);
 			}
 		}
+		if (!(mCurrentWave == mNumWaves && mApp->IsSurvivalMode()))
+		{
+			mZombieCountDown = PvzCustom::GetEffectiveWaveIntervalCountdown(mZombieCountDown);
+		}
 		mZombieCountDownStart = mZombieCountDown;
 	}
 }
@@ -7363,6 +7474,18 @@ void Board::UpdateFog()
 	if (!StageHasFog())
 		return;
 
+	if (PvzCustom::IsDisableFogEnabled())
+	{
+		for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+		{
+			for (int y = 0; y < MAX_GRID_SIZE_Y + 1; y++)
+			{
+				mGridCelFog[x][y] = 0;
+			}
+		}
+		return;
+	}
+
 	//int aFogFadeInSpeed = mFogBlownCountDown >= 2000 ? 20 : mFogBlownCountDown > 0 ? 1 : 3;
 	int aFogFadeInSpeed = 3;
 	if (mFogBlownCountDown > 0 && mFogBlownCountDown < 2000)
@@ -7404,6 +7527,9 @@ void Board::UpdateFog()
 
 void Board::DrawFog(Graphics* g)
 {
+	if (PvzCustom::IsDisableFogEnabled())
+		return;
+
 	bool aIs3DAccelerated = mApp->Is3DAccelerated();
 	Image* aImageFog = aIs3DAccelerated ? Sexy::IMAGE_FOG : Sexy::IMAGE_FOG_SOFTWARE;
 	// the fog animation uses 900- and 500-frame periods; mod by their lcm (4500) to avoid float precision loss on large counters
@@ -8518,7 +8644,7 @@ void Board::KeyChar(char theChar)
 void Board::AddSunMoney(int theAmount)
 {
 	mSunMoney += theAmount;
-	mSunMoney = std::min(mSunMoney, 9990);
+	mSunMoney = std::min(mSunMoney, PvzCustom::GetEffectiveSunCap());
 	if (mSunMoney >= 8000)
 		ReportAchievement::GiveAchievement(mApp, SunnyDays, true);
 }
@@ -8555,6 +8681,10 @@ int Board::CountCoinsBeingCollected()
 
 bool Board::TakeSunMoney(int theAmount)
 {
+	if (PvzCustom::IsUnlimitedSunEnabled())
+	{
+		return true;
+	}
 	if (CanTakeSunMoney(theAmount))
 	{
 		mSunMoney -= theAmount;
@@ -8568,6 +8698,10 @@ bool Board::TakeSunMoney(int theAmount)
 
 bool Board::CanTakeSunMoney(int theAmount)
 {
+	if (PvzCustom::IsUnlimitedSunEnabled())
+	{
+		return true;
+	}
 	return theAmount <= mSunMoney + CountSunBeingCollected();
 }
 

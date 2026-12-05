@@ -213,8 +213,20 @@ public:
 	bool                    mIsOnBoard;
 	bool                    mHighlighted;
 
+	// Transient runtime state for custom high-speed firing & dynamic scaling (not serialized in .v4 saves)
+	int32_t                 mCustomShotCount = 0;
+	float                   mCustomFireAccum = 0.0f;
+	float                   mCustomRegenAccum = 0.0f;
+	int32_t                 mCustomSecondShotAt = -1;
+	int32_t                 mCustomSoundCooldown = 0;
+	int32_t                 mCustomParticleCooldown = 0;
+	bool                    mCustomHighSpeedAnim = false;
+
 public:
 	Plant();
+
+	void                    FireImmediateHighSpeed();
+	bool                    HasHighSpeedTarget();
 
 	void                    PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType);
 	void                    Update();

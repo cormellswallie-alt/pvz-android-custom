@@ -75,6 +75,14 @@ public:
 	int32_t                 mLastPortalX;
 	SeedType                mSourceSeedType = SeedType::SEED_NONE;
 
+	// Transient runtime state for custom dynamic damage, pierce, splash & bonus effects
+	float                   mCustomDamageScale = -1.0f;
+	int32_t                 mCustomPierceLeft = 0;
+	int32_t                 mCustomSplashRadius = 0;
+	int32_t                 mCustomSplashPct = 50;
+	int32_t                 mCustomBonusEffect = 0;
+	ZombieID                mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
+
 public:
 	Projectile();
 	~Projectile();

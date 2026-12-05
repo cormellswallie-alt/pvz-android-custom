@@ -1251,12 +1251,12 @@ PvzpParticleHolder::~PvzpParticleHolder()
 
 void PvzpParticleHolder::InitializeHolder()
 {
-	mParticleSystems.DataArrayInitialize(1024U, "particle systems");
-	mEmitters.DataArrayInitialize(1024U, "emitters");
-	mParticles.DataArrayInitialize(1024U, "particles");
+	mParticleSystems.DataArrayInitialize(4096U, "particle systems");
+	mEmitters.DataArrayInitialize(4096U, "emitters");
+	mParticles.DataArrayInitialize(8192U, "particles");
 	mShakeCache = std::make_unique<PvzpParticleShakeCache[]>(mParticles.mMaxSize);
-	mParticleListNodeAllocator.Initialize(1024, sizeof(PvzpListNode<ParticleID>));
-	mEmitterListNodeAllocator.Initialize(1024, sizeof(PvzpListNode<ParticleEmitterID>));
+	mParticleListNodeAllocator.Initialize(4096, sizeof(PvzpListNode<ParticleID>));
+	mEmitterListNodeAllocator.Initialize(4096, sizeof(PvzpListNode<ParticleEmitterID>));
 }
 
 void PvzpParticleHolder::DisposeHolder()

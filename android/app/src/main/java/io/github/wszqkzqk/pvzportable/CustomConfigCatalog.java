@@ -1,5 +1,5 @@
 /*
- * Plant / Zombie catalog with vanilla reference values & gameplay presets.
+ * Plant / Zombie catalog with vanilla reference values & rich gameplay presets.
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
@@ -21,10 +21,45 @@ public final class CustomConfigCatalog {
 
     public static final String[] GAMEPLAY_MODE_DESCS = {
         "保留原版全部机制，仅应用你自定义的关卡、植物与僵尸数值。",
-        "种下任意常规植物都会随机变身为 39 种合法植物之一（自动保留睡莲/花盆/南瓜/墓碑吞噬者等地形卡防卡死）。",
+        "种下任意常规植物都会随机变身为合法植物之一（自动保留睡莲/花盆/南瓜/墓碑吞噬者等地形卡防卡死）。",
         "自动叠加至少 1.5x 游戏倍速、1.5x 阳光收益、更快天降阳光、0.65x 冷却、1.25x 射速与 1.25x 刷怪密度。",
         "僵尸生命额外 +25%、移速 +15%、刷怪点数 1.5x、总波数至少 1.25x，适合高难度策略挑战。",
-        "开局至少 2000 阳光、默认开启无冷却、自动收集阳光与 10 卡槽，适合测试自定义数值和娱乐爽玩。"
+        "开局至少 2000 阳光、默认开启无冷却、自动收集阳光与 10 卡槽，适合测试高阶自定义数值与爽玩。"
+    };
+
+    public static final String[] ZOMBIE_POOL_NAMES = {
+        "原版关卡出怪池",
+        "全图鉴大乱斗（自动按地形适配）",
+        "纯基础尸潮（割草爽刷）",
+        "高甲精英团（铁桶/橄榄/舞王/冰车/巨人）",
+        "巨人狂潮（巨人/红眼巨人/投篮车）"
+    };
+
+    public static final String[] ZOMBIE_POOL_DESCS = {
+        "遵循当前关卡原本允许出现的僵尸种类与出场波次。",
+        "从第 1 波起即可能刷出当前地形支持的全图鉴僵尸（含巨人/气球/矿工/橄榄球等）。",
+        "仅刷出普通、路障、撑杆、铁桶、读报僵尸，适合搭配高密度与连发穿透弹幕割草。",
+        "全员重甲与精英僵尸压阵，建议配合每发射叠攻速/叠伤或暴击穿透植物迎战。",
+        "极限火力试炼场：海量巨人、红眼巨人与重装载具轮番冲锋。"
+    };
+
+    public static final String[] BONUS_EFFECT_NAMES = {
+        "无附加特效（原版）",
+        "❄️ 寒冰减速",
+        "🧈 黄油定身",
+        "🔥 烈焰火球（豌豆升级火球溅射）",
+        "💨 强力击退（击中击退僵尸）",
+        "💜 概率魅惑（25% 令僵尸反水）"
+    };
+
+    public static final String[] BONUS_EFFECT_UNIT_NAMES = {
+        "继承全局设置",
+        "无附加特效（原版）",
+        "❄️ 寒冰减速",
+        "🧈 黄油定身",
+        "🔥 烈焰火球（豌豆升级火球溅射）",
+        "💨 强力击退（击中击退僵尸）",
+        "💜 概率魅惑（25% 令僵尸反水）"
     };
 
     public static final class PlantInfo {
@@ -56,6 +91,32 @@ public final class CustomConfigCatalog {
             this.armorNote = armorNote;
         }
     }
+
+    public static final class PresetInfo {
+        public final int id;
+        public final String title;
+        public final String tag;
+        public final String desc;
+        public final int accentColor;
+
+        public PresetInfo(int id, String title, String tag, String desc, int accentColor) {
+            this.id = id;
+            this.title = title;
+            this.tag = tag;
+            this.desc = desc;
+            this.accentColor = accentColor;
+        }
+    }
+
+    public static final PresetInfo[] PRESETS = {
+        new PresetInfo(0, "🌿 原版纯净默认", "原版", "关闭全部数值覆写，恢复原版数值（保留全屏铺满去黑边）。", 0xFF66BB6A),
+        new PresetInfo(1, "🔥 越射越快·叠层加特林", "推荐", "每发射一次攻速 ×1.5（最高 100x），每发伤害 +0.2x，双连发 + 自动收阳光。", 0xFFFF7043),
+        new PresetInfo(2, "⚡ 烈焰穿透·三连弹幕", "爽玩", "基础 5x 攻速 + 3连发 + 无限穿透 + 烈焰火球 + 60px 溅射 + 无CD。", 0xFFFFCA28),
+        new PresetInfo(3, "💥 叠伤暴击·黄油核爆", "高伤", "每发射一次伤害 ×2.0（最高 500x）+ 50% 暴击 4倍伤害 + 黄油定身。", 0xFFAB47BC),
+        new PresetInfo(4, "🛡️ 自由地形·不死堡垒", "沙盒", "无视地形自由种植 + 无限阳光 + 无限小推车 + 去雾无墓碑 + 每秒回血300 + 阵亡自爆。", 0xFF26C6DA),
+        new PresetInfo(5, "🎲 随机盲盒狂欢", "娱乐", "种下常规植物随机变身 + 1.25x 倍速 + 自动收集 + 9 卡槽。", 0xFF42A5F5),
+        new PresetInfo(6, "💀 巨人狂潮试炼场", "高压", "巨人狂潮出怪池 + 3x 密度 + 20 波 + 5000 初始阳光 + 10 槽 + 无限推车，专测极限火力！", 0xFFEF5350)
+    };
 
     // Matches SeedType 0..48 in src/ConstEnums.h
     public static final PlantInfo[] PLANTS = {
@@ -147,59 +208,115 @@ public final class CustomConfigCatalog {
         new ZombieInfo(32, "红眼巨人僵尸",   6000,  "无防具")
     };
 
+    public static PlantInfo findPlant(int id) {
+        for (PlantInfo p : PLANTS) {
+            if (p.id == id) return p;
+        }
+        return null;
+    }
+
+    public static ZombieInfo findZombie(int id) {
+        for (ZombieInfo z : ZOMBIES) {
+            if (z.id == id) return z;
+        }
+        return null;
+    }
+
     public static JSONObject buildPreset(int presetId) {
         JSONObject c = CustomConfigBridge.createDefaultConfig();
         try {
             switch (presetId) {
-                case 0: // 原版默认
+                case 0: // 原版纯净默认
                     c.put("enabled", false);
+                    c.put("stretchFullscreen", true);
                     break;
-                case 1: // 休闲爽玩
+                case 1: // 越射越快·叠层加特林
                     c.put("enabled", true);
                     c.put("gameplayMode", 0);
                     c.put("initialSun", 500);
-                    c.put("gameSpeed", 1.5);
                     c.put("autoCollectSun", true);
                     c.put("cooldownMult", 0.5);
-                    c.put("sunValuePercent", 150);
                     c.put("seedSlotsOverride", 10);
-                    c.put("plantDamageMult", 1.5);
-                    c.put("plantHpMult", 1.5);
+                    c.put("plantFireRateMult", 1.0);
+                    c.put("plantFireRateScalePerShot", 1.5);
+                    c.put("plantMaxFireRateMult", 100.0);
+                    c.put("plantDamageAddPerShot", 0.2);
+                    c.put("plantMultishotCount", 2);
                     break;
-                case 2: // 随机盲盒狂欢
+                case 2: // 烈焰穿透·三连弹幕
+                    c.put("enabled", true);
+                    c.put("gameplayMode", 0);
+                    c.put("initialSun", 1000);
+                    c.put("autoCollectSun", true);
+                    c.put("noCooldown", true);
+                    c.put("seedSlotsOverride", 10);
+                    c.put("plantFireRateMult", 5.0);
+                    c.put("plantDamageMult", 2.0);
+                    c.put("plantMultishotCount", 3);
+                    c.put("plantPierceCount", 99);
+                    c.put("plantSplashRadius", 60);
+                    c.put("plantSplashDamagePct", 60);
+                    c.put("plantBonusEffect", 3);
+                    break;
+                case 3: // 叠伤暴击·黄油核爆
+                    c.put("enabled", true);
+                    c.put("gameplayMode", 0);
+                    c.put("initialSun", 600);
+                    c.put("autoCollectSun", true);
+                    c.put("cooldownMult", 0.5);
+                    c.put("plantFireRateMult", 2.0);
+                    c.put("plantDamageScalePerShot", 2.0);
+                    c.put("plantMaxDamageMult", 500.0);
+                    c.put("plantCritChancePct", 50);
+                    c.put("plantCritDamageMult", 4.0);
+                    c.put("plantBonusEffect", 2);
+                    break;
+                case 4: // 自由地形·不死堡垒
+                    c.put("enabled", true);
+                    c.put("gameplayMode", 4);
+                    c.put("initialSun", 5000);
+                    c.put("unlimitedSun", true);
+                    c.put("sunCap", 99990);
+                    c.put("autoCollectSun", true);
+                    c.put("noCooldown", true);
+                    c.put("seedSlotsOverride", 10);
+                    c.put("freePlantAnywhere", true);
+                    c.put("disableFog", true);
+                    c.put("disableGraves", true);
+                    c.put("infiniteMowers", true);
+                    c.put("plantHpMult", 5.0);
+                    c.put("plantRegenPerSec", 300);
+                    c.put("plantExplodeOnDeath", true);
+                    break;
+                case 5: // 随机盲盒狂欢
                     c.put("enabled", true);
                     c.put("gameplayMode", 1);
-                    c.put("initialSun", 300);
+                    c.put("initialSun", 400);
                     c.put("gameSpeed", 1.25);
                     c.put("autoCollectSun", true);
-                    c.put("cooldownMult", 0.6);
-                    c.put("sunDropIntervalMult", 0.75);
+                    c.put("cooldownMult", 0.5);
+                    c.put("sunDropIntervalMult", 0.7);
                     c.put("seedSlotsOverride", 9);
                     break;
-                case 3: // 2倍速狂暴高爆
+                case 6: // 巨人狂潮试炼场
                     c.put("enabled", true);
-                    c.put("gameplayMode", 2);
-                    c.put("initialSun", 400);
-                    c.put("gameSpeed", 2.0);
+                    c.put("gameplayMode", 0);
+                    c.put("initialSun", 5000);
+                    c.put("sunCap", 99990);
                     c.put("autoCollectSun", true);
-                    c.put("cooldownMult", 0.4);
-                    c.put("sunValuePercent", 200);
-                    c.put("waveDensityMult", 1.5);
-                    c.put("plantFireRateMult", 1.8);
-                    c.put("plantDamageMult", 1.3);
-                    break;
-                case 4: // 极限尸潮地狱
-                    c.put("enabled", true);
-                    c.put("gameplayMode", 3);
-                    c.put("initialSun", 200);
-                    c.put("gameSpeed", 1.25);
-                    c.put("autoCollectSun", true);
+                    c.put("cooldownMult", 0.3);
                     c.put("seedSlotsOverride", 10);
-                    c.put("waveDensityMult", 2.0);
-                    c.put("waveCountMult", 1.5);
-                    c.put("zombieHpMult", 1.5);
-                    c.put("zombieSpeedMult", 1.25);
-                    c.put("zombieDamageMult", 1.5);
+                    c.put("exactWaveCount", 20);
+                    c.put("waveDensityMult", 3.0);
+                    c.put("firstWaveDelayMult", 0.6);
+                    c.put("waveIntervalMult", 0.7);
+                    c.put("zombieSpawnPoolMode", 4);
+                    c.put("infiniteMowers", true);
+                    c.put("plantFireRateMult", 4.0);
+                    c.put("plantFireRateScalePerShot", 1.3);
+                    c.put("plantMaxFireRateMult", 150.0);
+                    c.put("plantDamageMult", 3.0);
+                    c.put("plantPierceCount", 3);
                     break;
                 default:
                     break;

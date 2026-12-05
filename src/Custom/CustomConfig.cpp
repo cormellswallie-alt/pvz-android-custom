@@ -32,6 +32,9 @@ std::string gConfigFilePath;
 
 std::atomic<int32_t> gPendingAddSun{0};
 std::atomic<bool> gPendingRefreshCooldowns{false};
+std::atomic<bool> gPendingSkipToNextWave{false};
+std::atomic<bool> gPendingKillAllZombies{false};
+std::atomic<bool> gPendingHealAllPlants{false};
 std::atomic<bool> gPendingViewportRefresh{false};
 
 // ---- Minimal self-contained JSON parser ----
@@ -192,45 +195,96 @@ private:
 	size_t mPos;
 };
 
+bool HasPlantOverride(const PlantStatOverride& p)
+{
+	return p.cost != -1 || p.refreshTime != -1 || p.maxHealth != -1 ||
+		p.damageMult >= 0.0f || p.fireRateMult >= 0.0f ||
+		p.fireRateScalePerShot >= 0.0f || p.fireRateAddPerShot >= 0.0f || p.maxFireRateMult >= 0.0f ||
+		p.damageScalePerShot >= 0.0f || p.damageAddPerShot >= 0.0f || p.maxDamageMult >= 0.0f ||
+		p.critChancePct >= 0 || p.critDamageMult >= 0.0f ||
+		p.multishotCount > 0 || p.pierceCount >= 0 ||
+		p.splashRadius >= 0 || p.splashDamagePct >= 0 ||
+		p.bonusEffect >= 0 || p.regenPerSec >= 0 || p.explodeOnDeath >= 0;
+}
+
 void ClampConfig(CustomGameplayConfig& c)
 {
 	c.gameplayMode = std::clamp(c.gameplayMode, 0, 4);
 	if (c.initialSun != -1)
-		c.initialSun = std::clamp(c.initialSun, 0, 9990);
-	c.gameSpeed = std::clamp(c.gameSpeed, 0.5f, 4.0f);
+		c.initialSun = std::clamp(c.initialSun, 0, 99990);
+	c.sunCap = std::clamp(c.sunCap, 9990, 99990);
+	c.gameSpeed = std::clamp(c.gameSpeed, 0.5f, 5.0f);
 	c.cooldownMult = std::clamp(c.cooldownMult, 0.05f, 3.0f);
-	c.sunDropIntervalMult = std::clamp(c.sunDropIntervalMult, 0.2f, 3.0f);
-	c.sunValuePercent = std::clamp(c.sunValuePercent, 50, 400);
+	c.sunDropIntervalMult = std::clamp(c.sunDropIntervalMult, 0.1f, 3.0f);
+	c.sunValuePercent = std::clamp(c.sunValuePercent, 50, 1000);
 	if (c.seedSlotsOverride != 0)
 		c.seedSlotsOverride = std::clamp(c.seedSlotsOverride, 6, 10);
-	c.waveDensityMult = std::clamp(c.waveDensityMult, 0.3f, 4.0f);
-	c.waveCountMult = std::clamp(c.waveCountMult, 0.5f, 2.0f);
 
-	c.plantCostMult = std::clamp(c.plantCostMult, 0.0f, 3.0f);
-	c.plantHpMult = std::clamp(c.plantHpMult, 0.2f, 10.0f);
-	c.plantDamageMult = std::clamp(c.plantDamageMult, 0.2f, 10.0f);
-	c.plantFireRateMult = std::clamp(c.plantFireRateMult, 0.2f, 5.0f);
+	if (c.exactWaveCount != 0)
+		c.exactWaveCount = std::clamp(c.exactWaveCount, 1, 100);
+	c.waveCountMult = std::clamp(c.waveCountMult, 0.2f, 5.0f);
+	c.waveDensityMult = std::clamp(c.waveDensityMult, 0.2f, 10.0f);
+	c.firstWaveDelayMult = std::clamp(c.firstWaveDelayMult, 0.1f, 3.0f);
+	c.waveIntervalMult = std::clamp(c.waveIntervalMult, 0.1f, 3.0f);
+	c.zombieSpawnPoolMode = std::clamp(c.zombieSpawnPoolMode, 0, 4);
 
-	c.zombieHpMult = std::clamp(c.zombieHpMult, 0.2f, 10.0f);
-	c.zombieSpeedMult = std::clamp(c.zombieSpeedMult, 0.2f, 4.0f);
-	c.zombieDamageMult = std::clamp(c.zombieDamageMult, 0.2f, 10.0f);
+	c.plantCostMult = std::clamp(c.plantCostMult, 0.0f, 5.0f);
+	c.plantHpMult = std::clamp(c.plantHpMult, 0.1f, 100.0f);
+	c.plantDamageMult = std::clamp(c.plantDamageMult, 0.1f, 100.0f);
+	c.plantFireRateMult = std::clamp(c.plantFireRateMult, 0.1f, 100.0f);
+
+	c.plantFireRateScalePerShot = std::clamp(c.plantFireRateScalePerShot, 1.0f, 5.0f);
+	c.plantFireRateAddPerShot = std::clamp(c.plantFireRateAddPerShot, 0.0f, 50.0f);
+	c.plantMaxFireRateMult = std::clamp(c.plantMaxFireRateMult, 1.0f, 500.0f);
+	c.plantDamageScalePerShot = std::clamp(c.plantDamageScalePerShot, 1.0f, 5.0f);
+	c.plantDamageAddPerShot = std::clamp(c.plantDamageAddPerShot, 0.0f, 500.0f);
+	c.plantMaxDamageMult = std::clamp(c.plantMaxDamageMult, 1.0f, 1000.0f);
+	c.plantCritChancePct = std::clamp(c.plantCritChancePct, 0, 100);
+	c.plantCritDamageMult = std::clamp(c.plantCritDamageMult, 1.5f, 20.0f);
+	c.plantMultishotCount = std::clamp(c.plantMultishotCount, 1, 10);
+	c.plantPierceCount = std::clamp(c.plantPierceCount, 0, 99);
+	c.plantSplashRadius = std::clamp(c.plantSplashRadius, 0, 200);
+	c.plantSplashDamagePct = std::clamp(c.plantSplashDamagePct, 0, 100);
+	c.plantBonusEffect = std::clamp(c.plantBonusEffect, 0, 5);
+	c.plantRegenPerSec = std::clamp(c.plantRegenPerSec, 0, 5000);
+
+	c.zombieHpMult = std::clamp(c.zombieHpMult, 0.1f, 50.0f);
+	c.zombieSpeedMult = std::clamp(c.zombieSpeedMult, 0.1f, 6.0f);
+	c.zombieDamageMult = std::clamp(c.zombieDamageMult, 0.1f, 50.0f);
 
 	for (int i = 0; i < CustomGameplayConfig::MAX_PLANT_TYPES; ++i)
 	{
 		auto& p = c.plants[i];
 		if (p.cost >= 0) p.cost = std::clamp(p.cost, 0, 5000);
 		if (p.refreshTime >= 0) p.refreshTime = std::clamp(p.refreshTime, 0, 30000);
-		if (p.maxHealth >= 0) p.maxHealth = std::clamp(p.maxHealth, 10, 50000);
-		if (p.damageMult >= 0.0f) p.damageMult = std::clamp(p.damageMult, 0.1f, 10.0f);
-		if (p.fireRateMult >= 0.0f) p.fireRateMult = std::clamp(p.fireRateMult, 0.2f, 5.0f);
+		if (p.maxHealth >= 0) p.maxHealth = std::clamp(p.maxHealth, 10, 999999);
+		if (p.damageMult >= 0.0f) p.damageMult = std::clamp(p.damageMult, 0.1f, 100.0f);
+		if (p.fireRateMult >= 0.0f) p.fireRateMult = std::clamp(p.fireRateMult, 0.1f, 100.0f);
+
+		if (p.fireRateScalePerShot >= 0.0f) p.fireRateScalePerShot = std::clamp(p.fireRateScalePerShot, 1.0f, 5.0f);
+		if (p.fireRateAddPerShot >= 0.0f) p.fireRateAddPerShot = std::clamp(p.fireRateAddPerShot, 0.0f, 50.0f);
+		if (p.maxFireRateMult >= 0.0f) p.maxFireRateMult = std::clamp(p.maxFireRateMult, 1.0f, 500.0f);
+		if (p.damageScalePerShot >= 0.0f) p.damageScalePerShot = std::clamp(p.damageScalePerShot, 1.0f, 5.0f);
+		if (p.damageAddPerShot >= 0.0f) p.damageAddPerShot = std::clamp(p.damageAddPerShot, 0.0f, 500.0f);
+		if (p.maxDamageMult >= 0.0f) p.maxDamageMult = std::clamp(p.maxDamageMult, 1.0f, 1000.0f);
+
+		if (p.critChancePct >= 0) p.critChancePct = std::clamp(p.critChancePct, 0, 100);
+		if (p.critDamageMult >= 0.0f) p.critDamageMult = std::clamp(p.critDamageMult, 1.5f, 20.0f);
+		if (p.multishotCount > 0) p.multishotCount = std::clamp(p.multishotCount, 1, 10);
+		if (p.pierceCount >= 0) p.pierceCount = std::clamp(p.pierceCount, 0, 99);
+		if (p.splashRadius >= 0) p.splashRadius = std::clamp(p.splashRadius, 0, 200);
+		if (p.splashDamagePct >= 0) p.splashDamagePct = std::clamp(p.splashDamagePct, 0, 100);
+		if (p.bonusEffect >= 0) p.bonusEffect = std::clamp(p.bonusEffect, 0, 5);
+		if (p.regenPerSec >= 0) p.regenPerSec = std::clamp(p.regenPerSec, 0, 5000);
+		if (p.explodeOnDeath >= 0) p.explodeOnDeath = std::clamp(p.explodeOnDeath, 0, 1);
 	}
 	for (int i = 0; i < CustomGameplayConfig::MAX_ZOMBIE_TYPES; ++i)
 	{
 		auto& z = c.zombies[i];
-		if (z.bodyHealth >= 0) z.bodyHealth = std::clamp(z.bodyHealth, 10, 100000);
-		if (z.hpMult >= 0.0f) z.hpMult = std::clamp(z.hpMult, 0.1f, 10.0f);
-		if (z.speedMult >= 0.0f) z.speedMult = std::clamp(z.speedMult, 0.2f, 4.0f);
-		if (z.damageMult >= 0.0f) z.damageMult = std::clamp(z.damageMult, 0.1f, 10.0f);
+		if (z.bodyHealth >= 0) z.bodyHealth = std::clamp(z.bodyHealth, 10, 999999);
+		if (z.hpMult >= 0.0f) z.hpMult = std::clamp(z.hpMult, 0.1f, 50.0f);
+		if (z.speedMult >= 0.0f) z.speedMult = std::clamp(z.speedMult, 0.1f, 6.0f);
+		if (z.damageMult >= 0.0f) z.damageMult = std::clamp(z.damageMult, 0.1f, 50.0f);
 	}
 }
 
@@ -243,11 +297,32 @@ bool ParsePlantOverrideObj(MiniJsonParser& p, PlantStatOverride& out)
 		std::string k;
 		if (!p.ParseString(k) || !p.Consume(':')) return false;
 		double num = 0.0;
+		bool bVal = false;
 		if (k == "cost" && p.ParseNumber(num)) out.cost = static_cast<int32_t>(std::lround(num));
 		else if (k == "refreshTime" && p.ParseNumber(num)) out.refreshTime = static_cast<int32_t>(std::lround(num));
 		else if (k == "maxHealth" && p.ParseNumber(num)) out.maxHealth = static_cast<int32_t>(std::lround(num));
 		else if (k == "damageMult" && p.ParseNumber(num)) out.damageMult = static_cast<float>(num);
 		else if (k == "fireRateMult" && p.ParseNumber(num)) out.fireRateMult = static_cast<float>(num);
+		else if (k == "fireRateScalePerShot" && p.ParseNumber(num)) out.fireRateScalePerShot = static_cast<float>(num);
+		else if (k == "fireRateAddPerShot" && p.ParseNumber(num)) out.fireRateAddPerShot = static_cast<float>(num);
+		else if (k == "maxFireRateMult" && p.ParseNumber(num)) out.maxFireRateMult = static_cast<float>(num);
+		else if (k == "damageScalePerShot" && p.ParseNumber(num)) out.damageScalePerShot = static_cast<float>(num);
+		else if (k == "damageAddPerShot" && p.ParseNumber(num)) out.damageAddPerShot = static_cast<float>(num);
+		else if (k == "maxDamageMult" && p.ParseNumber(num)) out.maxDamageMult = static_cast<float>(num);
+		else if (k == "critChancePct" && p.ParseNumber(num)) out.critChancePct = static_cast<int32_t>(std::lround(num));
+		else if (k == "critDamageMult" && p.ParseNumber(num)) out.critDamageMult = static_cast<float>(num);
+		else if (k == "multishotCount" && p.ParseNumber(num)) out.multishotCount = static_cast<int32_t>(std::lround(num));
+		else if (k == "pierceCount" && p.ParseNumber(num)) out.pierceCount = static_cast<int32_t>(std::lround(num));
+		else if (k == "splashRadius" && p.ParseNumber(num)) out.splashRadius = static_cast<int32_t>(std::lround(num));
+		else if (k == "splashDamagePct" && p.ParseNumber(num)) out.splashDamagePct = static_cast<int32_t>(std::lround(num));
+		else if (k == "bonusEffect" && p.ParseNumber(num)) out.bonusEffect = static_cast<int32_t>(std::lround(num));
+		else if (k == "regenPerSec" && p.ParseNumber(num)) out.regenPerSec = static_cast<int32_t>(std::lround(num));
+		else if (k == "explodeOnDeath")
+		{
+			if (p.ParseBool(bVal)) out.explodeOnDeath = bVal ? 1 : 0;
+			else if (p.ParseNumber(num)) out.explodeOnDeath = static_cast<int32_t>(std::lround(num));
+			else if (!p.SkipValue()) return false;
+		}
 		else if (!p.SkipValue()) return false;
 
 		if (p.Consume('}')) return true;
@@ -300,6 +375,8 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		else if (key == "stretchFullscreen" && p.ParseBool(bVal)) parsed.stretchFullscreen = bVal;
 		else if (key == "gameplayMode" && p.ParseNumber(dVal)) parsed.gameplayMode = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "initialSun" && p.ParseNumber(dVal)) parsed.initialSun = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "unlimitedSun" && p.ParseBool(bVal)) parsed.unlimitedSun = bVal;
+		else if (key == "sunCap" && p.ParseNumber(dVal)) parsed.sunCap = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "gameSpeed" && p.ParseNumber(dVal)) parsed.gameSpeed = static_cast<float>(dVal);
 		else if (key == "autoCollectSun" && p.ParseBool(bVal)) parsed.autoCollectSun = bVal;
 		else if (key == "noCooldown" && p.ParseBool(bVal)) parsed.noCooldown = bVal;
@@ -307,12 +384,39 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		else if (key == "sunDropIntervalMult" && p.ParseNumber(dVal)) parsed.sunDropIntervalMult = static_cast<float>(dVal);
 		else if (key == "sunValuePercent" && p.ParseNumber(dVal)) parsed.sunValuePercent = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "seedSlotsOverride" && p.ParseNumber(dVal)) parsed.seedSlotsOverride = static_cast<int32_t>(std::lround(dVal));
+
+		else if (key == "exactWaveCount" && p.ParseNumber(dVal)) parsed.exactWaveCount = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "waveDensityMult" && p.ParseNumber(dVal)) parsed.waveDensityMult = static_cast<float>(dVal);
 		else if (key == "waveCountMult" && p.ParseNumber(dVal)) parsed.waveCountMult = static_cast<float>(dVal);
+		else if (key == "firstWaveDelayMult" && p.ParseNumber(dVal)) parsed.firstWaveDelayMult = static_cast<float>(dVal);
+		else if (key == "waveIntervalMult" && p.ParseNumber(dVal)) parsed.waveIntervalMult = static_cast<float>(dVal);
+		else if (key == "zombieSpawnPoolMode" && p.ParseNumber(dVal)) parsed.zombieSpawnPoolMode = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "freePlantAnywhere" && p.ParseBool(bVal)) parsed.freePlantAnywhere = bVal;
+		else if (key == "disableFog" && p.ParseBool(bVal)) parsed.disableFog = bVal;
+		else if (key == "disableGraves" && p.ParseBool(bVal)) parsed.disableGraves = bVal;
+		else if (key == "infiniteMowers" && p.ParseBool(bVal)) parsed.infiniteMowers = bVal;
+
 		else if (key == "plantCostMult" && p.ParseNumber(dVal)) parsed.plantCostMult = static_cast<float>(dVal);
 		else if (key == "plantHpMult" && p.ParseNumber(dVal)) parsed.plantHpMult = static_cast<float>(dVal);
 		else if (key == "plantDamageMult" && p.ParseNumber(dVal)) parsed.plantDamageMult = static_cast<float>(dVal);
 		else if (key == "plantFireRateMult" && p.ParseNumber(dVal)) parsed.plantFireRateMult = static_cast<float>(dVal);
+
+		else if (key == "plantFireRateScalePerShot" && p.ParseNumber(dVal)) parsed.plantFireRateScalePerShot = static_cast<float>(dVal);
+		else if (key == "plantFireRateAddPerShot" && p.ParseNumber(dVal)) parsed.plantFireRateAddPerShot = static_cast<float>(dVal);
+		else if (key == "plantMaxFireRateMult" && p.ParseNumber(dVal)) parsed.plantMaxFireRateMult = static_cast<float>(dVal);
+		else if (key == "plantDamageScalePerShot" && p.ParseNumber(dVal)) parsed.plantDamageScalePerShot = static_cast<float>(dVal);
+		else if (key == "plantDamageAddPerShot" && p.ParseNumber(dVal)) parsed.plantDamageAddPerShot = static_cast<float>(dVal);
+		else if (key == "plantMaxDamageMult" && p.ParseNumber(dVal)) parsed.plantMaxDamageMult = static_cast<float>(dVal);
+		else if (key == "plantCritChancePct" && p.ParseNumber(dVal)) parsed.plantCritChancePct = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantCritDamageMult" && p.ParseNumber(dVal)) parsed.plantCritDamageMult = static_cast<float>(dVal);
+		else if (key == "plantMultishotCount" && p.ParseNumber(dVal)) parsed.plantMultishotCount = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantPierceCount" && p.ParseNumber(dVal)) parsed.plantPierceCount = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantSplashRadius" && p.ParseNumber(dVal)) parsed.plantSplashRadius = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantSplashDamagePct" && p.ParseNumber(dVal)) parsed.plantSplashDamagePct = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantBonusEffect" && p.ParseNumber(dVal)) parsed.plantBonusEffect = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantRegenPerSec" && p.ParseNumber(dVal)) parsed.plantRegenPerSec = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantExplodeOnDeath" && p.ParseBool(bVal)) parsed.plantExplodeOnDeath = bVal;
+
 		else if (key == "zombieHpMult" && p.ParseNumber(dVal)) parsed.zombieHpMult = static_cast<float>(dVal);
 		else if (key == "zombieSpeedMult" && p.ParseNumber(dVal)) parsed.zombieSpeedMult = static_cast<float>(dVal);
 		else if (key == "zombieDamageMult" && p.ParseNumber(dVal)) parsed.zombieDamageMult = static_cast<float>(dVal);
@@ -380,6 +484,8 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"stretchFullscreen\": " << (c.stretchFullscreen ? "true" : "false") << ",\n";
 	os << "  \"gameplayMode\": " << c.gameplayMode << ",\n";
 	os << "  \"initialSun\": " << c.initialSun << ",\n";
+	os << "  \"unlimitedSun\": " << (c.unlimitedSun ? "true" : "false") << ",\n";
+	os << "  \"sunCap\": " << c.sunCap << ",\n";
 	os << "  \"gameSpeed\": " << c.gameSpeed << ",\n";
 	os << "  \"autoCollectSun\": " << (c.autoCollectSun ? "true" : "false") << ",\n";
 	os << "  \"noCooldown\": " << (c.noCooldown ? "true" : "false") << ",\n";
@@ -387,12 +493,39 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"sunDropIntervalMult\": " << c.sunDropIntervalMult << ",\n";
 	os << "  \"sunValuePercent\": " << c.sunValuePercent << ",\n";
 	os << "  \"seedSlotsOverride\": " << c.seedSlotsOverride << ",\n";
-	os << "  \"waveDensityMult\": " << c.waveDensityMult << ",\n";
+
+	os << "  \"exactWaveCount\": " << c.exactWaveCount << ",\n";
 	os << "  \"waveCountMult\": " << c.waveCountMult << ",\n";
+	os << "  \"waveDensityMult\": " << c.waveDensityMult << ",\n";
+	os << "  \"firstWaveDelayMult\": " << c.firstWaveDelayMult << ",\n";
+	os << "  \"waveIntervalMult\": " << c.waveIntervalMult << ",\n";
+	os << "  \"zombieSpawnPoolMode\": " << c.zombieSpawnPoolMode << ",\n";
+	os << "  \"freePlantAnywhere\": " << (c.freePlantAnywhere ? "true" : "false") << ",\n";
+	os << "  \"disableFog\": " << (c.disableFog ? "true" : "false") << ",\n";
+	os << "  \"disableGraves\": " << (c.disableGraves ? "true" : "false") << ",\n";
+	os << "  \"infiniteMowers\": " << (c.infiniteMowers ? "true" : "false") << ",\n";
+
 	os << "  \"plantCostMult\": " << c.plantCostMult << ",\n";
 	os << "  \"plantHpMult\": " << c.plantHpMult << ",\n";
 	os << "  \"plantDamageMult\": " << c.plantDamageMult << ",\n";
 	os << "  \"plantFireRateMult\": " << c.plantFireRateMult << ",\n";
+
+	os << "  \"plantFireRateScalePerShot\": " << c.plantFireRateScalePerShot << ",\n";
+	os << "  \"plantFireRateAddPerShot\": " << c.plantFireRateAddPerShot << ",\n";
+	os << "  \"plantMaxFireRateMult\": " << c.plantMaxFireRateMult << ",\n";
+	os << "  \"plantDamageScalePerShot\": " << c.plantDamageScalePerShot << ",\n";
+	os << "  \"plantDamageAddPerShot\": " << c.plantDamageAddPerShot << ",\n";
+	os << "  \"plantMaxDamageMult\": " << c.plantMaxDamageMult << ",\n";
+	os << "  \"plantCritChancePct\": " << c.plantCritChancePct << ",\n";
+	os << "  \"plantCritDamageMult\": " << c.plantCritDamageMult << ",\n";
+	os << "  \"plantMultishotCount\": " << c.plantMultishotCount << ",\n";
+	os << "  \"plantPierceCount\": " << c.plantPierceCount << ",\n";
+	os << "  \"plantSplashRadius\": " << c.plantSplashRadius << ",\n";
+	os << "  \"plantSplashDamagePct\": " << c.plantSplashDamagePct << ",\n";
+	os << "  \"plantBonusEffect\": " << c.plantBonusEffect << ",\n";
+	os << "  \"plantRegenPerSec\": " << c.plantRegenPerSec << ",\n";
+	os << "  \"plantExplodeOnDeath\": " << (c.plantExplodeOnDeath ? "true" : "false") << ",\n";
+
 	os << "  \"zombieHpMult\": " << c.zombieHpMult << ",\n";
 	os << "  \"zombieSpeedMult\": " << c.zombieSpeedMult << ",\n";
 	os << "  \"zombieDamageMult\": " << c.zombieDamageMult << ",\n";
@@ -402,7 +535,7 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	for (int i = 0; i < CustomGameplayConfig::MAX_PLANT_TYPES; ++i)
 	{
 		const auto& p = c.plants[i];
-		if (p.cost == -1 && p.refreshTime == -1 && p.maxHealth == -1 && p.damageMult < 0.0f && p.fireRateMult < 0.0f)
+		if (!HasPlantOverride(p))
 			continue;
 		if (!firstPlant) os << ",";
 		firstPlant = false;
@@ -412,6 +545,21 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 		   << ", \"maxHealth\": " << p.maxHealth
 		   << ", \"damageMult\": " << p.damageMult
 		   << ", \"fireRateMult\": " << p.fireRateMult
+		   << ", \"fireRateScalePerShot\": " << p.fireRateScalePerShot
+		   << ", \"fireRateAddPerShot\": " << p.fireRateAddPerShot
+		   << ", \"maxFireRateMult\": " << p.maxFireRateMult
+		   << ", \"damageScalePerShot\": " << p.damageScalePerShot
+		   << ", \"damageAddPerShot\": " << p.damageAddPerShot
+		   << ", \"maxDamageMult\": " << p.maxDamageMult
+		   << ", \"critChancePct\": " << p.critChancePct
+		   << ", \"critDamageMult\": " << p.critDamageMult
+		   << ", \"multishotCount\": " << p.multishotCount
+		   << ", \"pierceCount\": " << p.pierceCount
+		   << ", \"splashRadius\": " << p.splashRadius
+		   << ", \"splashDamagePct\": " << p.splashDamagePct
+		   << ", \"bonusEffect\": " << p.bonusEffect
+		   << ", \"regenPerSec\": " << p.regenPerSec
+		   << ", \"explodeOnDeath\": " << p.explodeOnDeath
 		   << "}";
 	}
 	os << (firstPlant ? "},\n" : "\n  },\n");
@@ -435,6 +583,31 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << (firstZombie ? "}\n" : "\n  }\n");
 	os << "}\n";
 	return os.str();
+}
+
+double ComputeDynamicMultiplier(double baseMult, double scalePerShot, double addPerShot, double maxMult, int32_t shotCount)
+{
+	double safeBase = std::max(0.1, baseMult);
+	double safeMax = std::max(safeBase, maxMult);
+	if (shotCount <= 0)
+		return safeBase;
+
+	double val = safeBase;
+	if (scalePerShot > 1.0001)
+	{
+		double denom = safeBase + addPerShot / (scalePerShot - 1.0);
+		double logTarget = std::log(std::max(safeMax + 10.0, 2.0) / std::max(denom, 0.01));
+		double maxSteps = logTarget / std::log(scalePerShot);
+		if (static_cast<double>(shotCount) > maxSteps + 2.0)
+			return safeMax;
+		double rn = std::pow(scalePerShot, static_cast<double>(shotCount));
+		val = safeBase * rn + addPerShot * (rn - 1.0) / (scalePerShot - 1.0);
+	}
+	else if (addPerShot > 0.0)
+	{
+		val += addPerShot * static_cast<double>(shotCount);
+	}
+	return std::clamp(val, 0.1, safeMax);
 }
 
 } // namespace
@@ -515,6 +688,21 @@ void RequestRefreshCooldowns()
 	gPendingRefreshCooldowns.store(true, std::memory_order_release);
 }
 
+void RequestSkipToNextWave()
+{
+	gPendingSkipToNextWave.store(true, std::memory_order_release);
+}
+
+void RequestKillAllZombies()
+{
+	gPendingKillAllZombies.store(true, std::memory_order_release);
+}
+
+void RequestHealAllPlants()
+{
+	gPendingHealAllPlants.store(true, std::memory_order_release);
+}
+
 int32_t ConsumePendingAddSun()
 {
 	return gPendingAddSun.exchange(0, std::memory_order_acq_rel);
@@ -523,6 +711,21 @@ int32_t ConsumePendingAddSun()
 bool ConsumePendingRefreshCooldowns()
 {
 	return gPendingRefreshCooldowns.exchange(false, std::memory_order_acq_rel);
+}
+
+bool ConsumePendingSkipToNextWave()
+{
+	return gPendingSkipToNextWave.exchange(false, std::memory_order_acq_rel);
+}
+
+bool ConsumePendingKillAllZombies()
+{
+	return gPendingKillAllZombies.exchange(false, std::memory_order_acq_rel);
+}
+
+bool ConsumePendingHealAllPlants()
+{
+	return gPendingHealAllPlants.exchange(false, std::memory_order_acq_rel);
 }
 
 bool ConsumePendingViewportRefresh()
@@ -559,7 +762,7 @@ float GetEffectiveGameSpeed()
 	float speed = gActiveConfig.gameSpeed;
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY && speed < 1.5f)
 		speed = 1.5f;
-	return std::clamp(speed, 0.5f, 4.0f);
+	return std::clamp(speed, 0.5f, 5.0f);
 }
 
 bool IsAutoCollectEnabled()
@@ -576,16 +779,58 @@ bool IsNoCooldownEnabled()
 	return gActiveConfig.noCooldown || GetEffectiveGameplayMode() == CustomGameplayMode::SANDBOX_FUN;
 }
 
+bool IsUnlimitedSunEnabled()
+{
+	if (!gActiveConfig.enabled)
+		return false;
+	return gActiveConfig.unlimitedSun;
+}
+
+int32_t GetEffectiveSunCap()
+{
+	if (!gActiveConfig.enabled)
+		return 9990;
+	return std::clamp(gActiveConfig.sunCap, 9990, 99990);
+}
+
+bool IsFreePlantAnywhereEnabled()
+{
+	return gActiveConfig.enabled && gActiveConfig.freePlantAnywhere;
+}
+
+bool IsDisableFogEnabled()
+{
+	return gActiveConfig.enabled && gActiveConfig.disableFog;
+}
+
+bool IsDisableGravesEnabled()
+{
+	return gActiveConfig.enabled && gActiveConfig.disableGraves;
+}
+
+bool IsInfiniteMowersEnabled()
+{
+	return gActiveConfig.enabled && gActiveConfig.infiniteMowers;
+}
+
+ZombieSpawnPoolMode GetEffectiveZombieSpawnPoolMode()
+{
+	if (!gActiveConfig.enabled)
+		return ZombieSpawnPoolMode::VANILLA;
+	return static_cast<ZombieSpawnPoolMode>(std::clamp(gActiveConfig.zombieSpawnPoolMode, 0, 4));
+}
+
 int32_t GetEffectiveInitialSun(int32_t vanillaSun)
 {
 	if (!gActiveConfig.enabled)
 		return vanillaSun;
+	int32_t cap = GetEffectiveSunCap();
 	if (gActiveConfig.initialSun >= 0)
-		return std::clamp(gActiveConfig.initialSun, 0, 9990);
+		return std::clamp(gActiveConfig.initialSun, 0, cap);
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::SANDBOX_FUN)
-		return std::max(vanillaSun, 2000);
+		return std::min(cap, std::max(vanillaSun, 2000));
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY)
-		return std::max(vanillaSun, 250);
+		return std::min(cap, std::max(vanillaSun, 250));
 	return vanillaSun;
 }
 
@@ -608,7 +853,7 @@ int32_t GetEffectiveSunDropCountdown(int32_t vanillaCountdown)
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY)
 		mult *= 0.7f;
 	int32_t result = static_cast<int32_t>(std::lround(vanillaCountdown * mult));
-	return std::max(60, result);
+	return std::max(25, result);
 }
 
 int32_t GetEffectiveSeedSlots(int32_t vanillaSlots, int32_t maxAvailable)
@@ -627,6 +872,8 @@ int32_t GetEffectiveWaveCount(int32_t vanillaWaves, int32_t maxWaves)
 {
 	if (!gActiveConfig.enabled || vanillaWaves <= 0)
 		return vanillaWaves;
+	if (gActiveConfig.exactWaveCount > 0)
+		return std::clamp(gActiveConfig.exactWaveCount, 1, maxWaves);
 	float mult = gActiveConfig.waveCountMult;
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::HARDCORE_HORDE && mult < 1.25f)
 		mult = 1.25f;
@@ -647,6 +894,22 @@ int32_t GetEffectiveWavePoints(int32_t vanillaPoints)
 	return std::max(1, scaled);
 }
 
+int32_t GetEffectiveFirstWaveCountdown(int32_t vanillaCountdown)
+{
+	if (!gActiveConfig.enabled || vanillaCountdown <= 0)
+		return vanillaCountdown;
+	int32_t scaled = static_cast<int32_t>(std::lround(vanillaCountdown * gActiveConfig.firstWaveDelayMult));
+	return std::max(60, scaled);
+}
+
+int32_t GetEffectiveWaveIntervalCountdown(int32_t vanillaCountdown)
+{
+	if (!gActiveConfig.enabled || vanillaCountdown <= 0)
+		return vanillaCountdown;
+	int32_t scaled = static_cast<int32_t>(std::lround(vanillaCountdown * gActiveConfig.waveIntervalMult));
+	return std::max(60, scaled);
+}
+
 int32_t GetEffectivePlantCost(SeedType seedType, int32_t vanillaCost)
 {
 	if (!gActiveConfig.enabled)
@@ -660,7 +923,6 @@ int32_t GetEffectivePlantCost(SeedType seedType, int32_t vanillaCost)
 	if (std::abs(gActiveConfig.plantCostMult - 1.0f) < 0.001f)
 		return vanillaCost;
 	int32_t raw = static_cast<int32_t>(std::lround(vanillaCost * gActiveConfig.plantCostMult));
-	// Round to nearest 5 for crisp PvZ sun values
 	int32_t rounded = ((raw + 2) / 5) * 5;
 	return std::clamp(rounded, 0, 5000);
 }
@@ -695,38 +957,121 @@ int32_t GetEffectivePlantMaxHealth(SeedType seedType, int32_t vanillaHp)
 			return gActiveConfig.plants[idx].maxHealth;
 	}
 	int32_t scaled = static_cast<int32_t>(std::lround(vanillaHp * gActiveConfig.plantHpMult));
-	return std::max(10, scaled);
+	return std::clamp(scaled, 10, 999999);
+}
+
+EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
+{
+	EffectivePlantAdvancedStats s;
+	if (!gActiveConfig.enabled)
+		return s;
+
+	s.baseFireRateMult = gActiveConfig.plantFireRateMult;
+	s.fireRateScalePerShot = gActiveConfig.plantFireRateScalePerShot;
+	s.fireRateAddPerShot = gActiveConfig.plantFireRateAddPerShot;
+	s.maxFireRateMult = gActiveConfig.plantMaxFireRateMult;
+
+	s.baseDamageMult = gActiveConfig.plantDamageMult;
+	s.damageScalePerShot = gActiveConfig.plantDamageScalePerShot;
+	s.damageAddPerShot = gActiveConfig.plantDamageAddPerShot;
+	s.maxDamageMult = gActiveConfig.plantMaxDamageMult;
+
+	s.critChancePct = gActiveConfig.plantCritChancePct;
+	s.critDamageMult = gActiveConfig.plantCritDamageMult;
+	s.multishotCount = gActiveConfig.plantMultishotCount;
+	s.pierceCount = gActiveConfig.plantPierceCount;
+	s.splashRadius = gActiveConfig.plantSplashRadius;
+	s.splashDamagePct = gActiveConfig.plantSplashDamagePct;
+	s.bonusEffect = gActiveConfig.plantBonusEffect;
+	s.regenPerSec = gActiveConfig.plantRegenPerSec;
+	s.explodeOnDeath = gActiveConfig.plantExplodeOnDeath;
+
+	int idx = static_cast<int>(seedType);
+	if (idx >= 0 && idx < CustomGameplayConfig::MAX_PLANT_TYPES)
+	{
+		const auto& ov = gActiveConfig.plants[idx];
+		if (ov.fireRateMult > 0.0f) s.baseFireRateMult = ov.fireRateMult;
+		if (ov.fireRateScalePerShot >= 1.0f) s.fireRateScalePerShot = ov.fireRateScalePerShot;
+		if (ov.fireRateAddPerShot >= 0.0f) s.fireRateAddPerShot = ov.fireRateAddPerShot;
+		if (ov.maxFireRateMult >= 1.0f) s.maxFireRateMult = ov.maxFireRateMult;
+
+		if (ov.damageMult > 0.0f) s.baseDamageMult = ov.damageMult;
+		if (ov.damageScalePerShot >= 1.0f) s.damageScalePerShot = ov.damageScalePerShot;
+		if (ov.damageAddPerShot >= 0.0f) s.damageAddPerShot = ov.damageAddPerShot;
+		if (ov.maxDamageMult >= 1.0f) s.maxDamageMult = ov.maxDamageMult;
+
+		if (ov.critChancePct >= 0) s.critChancePct = ov.critChancePct;
+		if (ov.critDamageMult >= 1.5f) s.critDamageMult = ov.critDamageMult;
+		if (ov.multishotCount > 0) s.multishotCount = ov.multishotCount;
+		if (ov.pierceCount >= 0) s.pierceCount = ov.pierceCount;
+		if (ov.splashRadius >= 0) s.splashRadius = ov.splashRadius;
+		if (ov.splashDamagePct >= 0) s.splashDamagePct = ov.splashDamagePct;
+		if (ov.bonusEffect >= 0) s.bonusEffect = ov.bonusEffect;
+		if (ov.regenPerSec >= 0) s.regenPerSec = ov.regenPerSec;
+		if (ov.explodeOnDeath >= 0) s.explodeOnDeath = (ov.explodeOnDeath != 0);
+	}
+
+	if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY)
+		s.baseFireRateMult *= 1.25f;
+
+	s.maxFireRateMult = std::max(s.maxFireRateMult, s.baseFireRateMult);
+	s.maxDamageMult = std::max(s.maxDamageMult, s.baseDamageMult);
+	return s;
+}
+
+float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount)
+{
+	if (!gActiveConfig.enabled)
+		return 1.0f;
+	EffectivePlantAdvancedStats s = GetEffectivePlantAdvancedStats(seedType);
+	double val = ComputeDynamicMultiplier(
+		s.baseFireRateMult,
+		s.fireRateScalePerShot,
+		s.fireRateAddPerShot,
+		s.maxFireRateMult,
+		shotCount);
+	return static_cast<float>(std::clamp(val, 0.1, 500.0));
+}
+
+float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit)
+{
+	if (outIsCrit) *outIsCrit = false;
+	if (!gActiveConfig.enabled)
+		return 1.0f;
+	EffectivePlantAdvancedStats s = GetEffectivePlantAdvancedStats(seedType);
+	double val = ComputeDynamicMultiplier(
+		s.baseDamageMult,
+		s.damageScalePerShot,
+		s.damageAddPerShot,
+		s.maxDamageMult,
+		shotCount);
+	if (rollCrit && s.critChancePct > 0)
+	{
+		thread_local std::mt19937 critRng{std::random_device{}()};
+		std::uniform_int_distribution<int> dist(0, 99);
+		if (dist(critRng) < s.critChancePct)
+		{
+			val *= static_cast<double>(s.critDamageMult);
+			if (outIsCrit) *outIsCrit = true;
+		}
+	}
+	return static_cast<float>(std::clamp(val, 0.1, 20000.0));
 }
 
 int32_t GetEffectivePlantLaunchRate(SeedType seedType, int32_t vanillaRate)
 {
 	if (!gActiveConfig.enabled || vanillaRate <= 0)
 		return vanillaRate;
-	float rateMult = gActiveConfig.plantFireRateMult;
-	int idx = static_cast<int>(seedType);
-	if (idx >= 0 && idx < CustomGameplayConfig::MAX_PLANT_TYPES)
-	{
-		if (gActiveConfig.plants[idx].fireRateMult > 0.0f)
-			rateMult = gActiveConfig.plants[idx].fireRateMult;
-	}
-	if (GetEffectiveGameplayMode() == CustomGameplayMode::TURBO_FRENZY)
-		rateMult *= 1.25f;
-	rateMult = std::clamp(rateMult, 0.2f, 8.0f);
+	float rateMult = GetEffectivePlantFireRateMultiplier(seedType, 0);
 	int32_t result = static_cast<int32_t>(std::lround(vanillaRate / rateMult));
-	return std::max(12, result);
+	return std::max(1, result);
 }
 
 int32_t GetEffectivePlantDamage(SeedType sourceSeedType, int32_t vanillaDamage)
 {
 	if (!gActiveConfig.enabled || vanillaDamage <= 0)
 		return vanillaDamage;
-	float mult = gActiveConfig.plantDamageMult;
-	int idx = static_cast<int>(sourceSeedType);
-	if (idx >= 0 && idx < CustomGameplayConfig::MAX_PLANT_TYPES)
-	{
-		if (gActiveConfig.plants[idx].damageMult > 0.0f)
-			mult = gActiveConfig.plants[idx].damageMult;
-	}
+	float mult = GetEffectivePlantDamageMultiplier(sourceSeedType, 0, false, nullptr);
 	int32_t scaled = static_cast<int32_t>(std::lround(vanillaDamage * mult));
 	return std::max(1, scaled);
 }
@@ -750,7 +1095,7 @@ int32_t GetEffectiveZombieHealth(ZombieType zombieType, int32_t vanillaHp, bool 
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::HARDCORE_HORDE)
 		mult *= 1.25f;
 	int32_t scaled = static_cast<int32_t>(std::lround(vanillaHp * mult));
-	return std::max(10, scaled);
+	return std::clamp(scaled, 10, 999999);
 }
 
 float GetEffectiveZombieSpeed(ZombieType zombieType, float vanillaVelX)
@@ -766,7 +1111,7 @@ float GetEffectiveZombieSpeed(ZombieType zombieType, float vanillaVelX)
 	}
 	if (GetEffectiveGameplayMode() == CustomGameplayMode::HARDCORE_HORDE)
 		mult *= 1.15f;
-	return vanillaVelX * std::clamp(mult, 0.2f, 5.0f);
+	return vanillaVelX * std::clamp(mult, 0.1f, 6.0f);
 }
 
 int32_t GetEffectiveZombieBiteDamage(ZombieType zombieType, int32_t vanillaDamage)

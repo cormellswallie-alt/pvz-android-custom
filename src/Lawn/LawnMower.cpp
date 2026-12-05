@@ -23,6 +23,7 @@
 #include "Cutscene.h"
 #include "LawnMower.h"
 #include "../LawnApp.h"
+#include "../Custom/CustomConfig.h"
 #include "System/ReanimationLawn.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/Reanimator.h"
@@ -370,12 +371,17 @@ void LawnMower::Die()
 {
 	mDead = true;
 	mApp->RemoveReanimation(mReanimID);
-	if (mBoard->mBonusLawnMowersRemaining > 0 && !mBoard->HasLevelAwardDropped())
+	bool aInfiniteMowers = PvzCustom::IsInfiniteMowersEnabled();
+	if ((mBoard->mBonusLawnMowersRemaining > 0 || aInfiniteMowers) && !mBoard->HasLevelAwardDropped() &&
+		mBoard->mLawnMowers.mSize < mBoard->mLawnMowers.mMaxSize - 2)
 	{
 		LawnMower* aLawnMower = mBoard->mLawnMowers.DataArrayAlloc();
 		aLawnMower->LawnMowerInitialize(mRow);
 		aLawnMower->mMowerState = LawnMowerState::MOWER_ROLLING_IN;
-		mBoard->mBonusLawnMowersRemaining--;
+		if (!aInfiniteMowers)
+		{
+			mBoard->mBonusLawnMowersRemaining--;
+		}
 	}
 }
 

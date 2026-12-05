@@ -30,10 +30,12 @@
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpDebug.h"
 #include "../PvzpLib/Reanimator.h"
+#include "../PvzpLib/EffectSystem.h"
 #include "../PvzpLib/Attachment.h"
 #include "Widget/AchievementsScreen.h"
 #include "../Custom/CustomConfig.h"
 #include <algorithm>
+#include <cmath>
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -98,6 +100,14 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mClickBackoffCounter = 0;
 	mAnimTicksPerFrame = 0;
 	mSourceSeedType = SeedType::SEED_NONE;
+	mCustomDamageScale = -1.0f;
+	mCustomPierceLeft = 0;
+	mCustomSplashRadius = 0;
+	mCustomSplashPct = 50;
+	mCustomBonusEffect = 0;
+	mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
+
+	bool aSkipTrail = (mBoard && mBoard->mProjectiles.mSize > 256);
 
 	switch (mProjectileType)
 	{
@@ -117,8 +127,11 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		break;
 	case ProjectileType::PROJECTILE_SNOWPEA:
 	{
-		PvzpParticleSystem* aParticle = mApp->AddPvzpParticle(mPosX + 8.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_SNOWPEA_TRAIL);
-		AttachParticle(mAttachmentID, aParticle, 8.0f, 13.0f);
+		if (!aSkipTrail)
+		{
+			PvzpParticleSystem* aParticle = mApp->AddPvzpParticle(mPosX + 8.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_SNOWPEA_TRAIL);
+			AttachParticle(mAttachmentID, aParticle, 8.0f, 13.0f);
+		}
 		break;
 	}
 	case ProjectileType::PROJECTILE_FIREBALL:
@@ -131,8 +144,11 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		break;
 	case ProjectileType::PROJECTILE_PUFF:
 	{
-		PvzpParticleSystem* aParticle = mApp->AddPvzpParticle(mPosX + 13.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_PUFFSHROOM_TRAIL);
-		AttachParticle(mAttachmentID, aParticle, 13.0f, 13.0f);
+		if (!aSkipTrail)
+		{
+			PvzpParticleSystem* aParticle = mApp->AddPvzpParticle(mPosX + 13.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_PUFFSHROOM_TRAIL);
+			AttachParticle(mAttachmentID, aParticle, 13.0f, 13.0f);
+		}
 		break;
 	}
 	case ProjectileType::PROJECTILE_BASKETBALL:
@@ -235,6 +251,8 @@ Zombie* Projectile::FindCollisionTarget()
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
 		if (aZombie->mDead)
+			continue;
+		if (mCustomLastHitZombie != ZombieID::ZOMBIEID_NULL && mBoard->ZombieGetID(aZombie) == mCustomLastHitZombie)
 			continue;
 		if ((aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mRow == mRow) && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 		{
@@ -477,7 +495,10 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	int aOriginalDamage = aProjectileDef.mDamage;
 	if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
 	{
-		aOriginalDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aOriginalDamage);
+		if (mCustomDamageScale > 0.0f)
+			aOriginalDamage = std::max(1, static_cast<int>(std::lround(aOriginalDamage * mCustomDamageScale)));
+		else
+			aOriginalDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aOriginalDamage);
 	}
 	int aSplashDamage = std::max(1, aOriginalDamage / 3);
 	int aMaxSplashDamageAmount = aOriginalDamage * 7;
@@ -828,7 +849,20 @@ void Projectile::PlayImpactSound(Zombie* theZombie)
 
 void Projectile::DoImpact(Zombie* theZombie)
 {
-	PlayImpactSound(theZombie);
+	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 256);
+	if (!aHighDensity || (mProjectileAge & 3) == 0)
+	{
+		PlayImpactSound(theZombie);
+	}
+
+	int aResolvedDamage = GetProjectileDef().mDamage;
+	if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+	{
+		if (mCustomDamageScale > 0.0f)
+			aResolvedDamage = std::max(1, static_cast<int>(std::lround(aResolvedDamage * mCustomDamageScale)));
+		else
+			aResolvedDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aResolvedDamage);
+	}
 
 	if (IsSplashDamage(theZombie))
 	{
@@ -842,12 +876,80 @@ void Projectile::DoImpact(Zombie* theZombie)
 	else if (theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
-		int aDamage = GetProjectileDef().mDamage;
-		if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+		theZombie->TakeDamage(aResolvedDamage, aDamageFlags);
+	}
+
+	// Custom bonus combat effects & custom AOE splash
+	auto applyCustomBonus = [this](Zombie* aTarget) {
+		if (!aTarget || aTarget->mDead || mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
+			return;
+		switch (static_cast<PvzCustom::PlantBonusEffect>(mCustomBonusEffect))
 		{
-			aDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aDamage);
+		case PvzCustom::PlantBonusEffect::CHILL:
+			aTarget->ApplyChill(false);
+			break;
+		case PvzCustom::PlantBonusEffect::BUTTER:
+			aTarget->ApplyButter();
+			break;
+		case PvzCustom::PlantBonusEffect::FIREBALL:
+			aTarget->RemoveColdEffects();
+			break;
+		case PvzCustom::PlantBonusEffect::KNOCKBACK:
+			if (aTarget->mZombieType != ZombieType::ZOMBIE_BOSS && !aTarget->IsDeadOrDying())
+			{
+				aTarget->mPosX = std::min(780.0f, aTarget->mPosX + 22.0f);
+				aTarget->mX = static_cast<int>(aTarget->mPosX);
+			}
+			break;
+		case PvzCustom::PlantBonusEffect::HYPNOTIZE:
+			if (!aTarget->mMindControlled && !aTarget->IsDeadOrDying() &&
+				aTarget->mZombieType != ZombieType::ZOMBIE_BOSS &&
+				aTarget->mZombieType != ZombieType::ZOMBIE_ZAMBONI &&
+				aTarget->mZombieType != ZombieType::ZOMBIE_CATAPULT &&
+				aTarget->mZombieType != ZombieType::ZOMBIE_BUNGEE &&
+				Sexy::Rand(100) < 25)
+			{
+				aTarget->StartMindControlled();
+			}
+			break;
+		default:
+			break;
 		}
-		theZombie->TakeDamage(aDamage, aDamageFlags);
+	};
+
+	if (theZombie && mCustomBonusEffect > 0)
+	{
+		applyCustomBonus(theZombie);
+	}
+
+	if (mCustomSplashRadius > 0 && mCustomSplashPct > 0 && mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+	{
+		int aSplashDmg = std::max(1, static_cast<int>(std::lround(aResolvedDamage * (mCustomSplashPct / 100.0))));
+		int aRowRange = (mCustomSplashRadius >= 60) ? 1 : 0;
+		float aCenterX = mPosX + 20.0f;
+		float aCenterY = mPosY + 20.0f;
+		float aRadSq = static_cast<float>(mCustomSplashRadius * mCustomSplashRadius);
+		for (Zombie* aOther : mBoard->mZombies)
+		{
+			if (aOther->mDead || aOther == theZombie)
+				continue;
+			if (aOther->mZombieType != ZombieType::ZOMBIE_BOSS && std::abs(aOther->mRow - mRow) > aRowRange)
+				continue;
+			if (!aOther->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
+				continue;
+			Rect aRect = aOther->GetZombieRect();
+			float dx = (aRect.mX + aRect.mWidth * 0.5f) - aCenterX;
+			float dy = (aRect.mY + aRect.mHeight * 0.5f) - aCenterY;
+			if (dx * dx + dy * dy <= aRadSq)
+			{
+				aOther->TakeDamage(aSplashDmg, GetDamageFlags(aOther));
+				if (mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::CHILL) ||
+					mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::KNOCKBACK))
+				{
+					applyCustomBonus(aOther);
+				}
+			}
+		}
 	}
 
 	float aLastPosX = mPosX - mVelX;
@@ -858,10 +960,10 @@ void Projectile::DoImpact(Zombie* theZombie)
 	switch (mProjectileType)
 	{
 	case ProjectileType::PROJECTILE_MELON:
-		mApp->AddPvzpParticle(aLastPosX + 30.0f, aLastPosY + 30.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_MELONSPLASH);
+		if (!aHighDensity) mApp->AddPvzpParticle(aLastPosX + 30.0f, aLastPosY + 30.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_MELONSPLASH);
 		break;
 	case ProjectileType::PROJECTILE_WINTERMELON:
-		mApp->AddPvzpParticle(aLastPosX + 30.0f, aLastPosY + 30.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_WINTERMELON);
+		if (!aHighDensity) mApp->AddPvzpParticle(aLastPosX + 30.0f, aLastPosY + 30.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_WINTERMELON);
 		break;
 	case ProjectileType::PROJECTILE_COBBIG:
 	{
@@ -882,7 +984,8 @@ void Projectile::DoImpact(Zombie* theZombie)
 		break;
 	case ProjectileType::PROJECTILE_FIREBALL:
 	{
-		if (IsSplashDamage(theZombie))
+		if (IsSplashDamage(theZombie) && !aHighDensity &&
+			mApp->mEffectSystem->mReanimationHolder->mReanimations.mSize < mApp->mEffectSystem->mReanimationHolder->mReanimations.mMaxSize - 128)
 		{
 			Reanimation* aFireReanim = mApp->AddReanimation(mPosX + 38.0f, mPosY - 20.0f, mRenderOrder + 1, ReanimationType::REANIM_JALAPENO_FIRE);
 			aFireReanim->mAnimTime = 0.25f;
@@ -917,7 +1020,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		break;
 	}
 
-	if (aEffect != ParticleEffect::PARTICLE_NONE)
+	if (aEffect != ParticleEffect::PARTICLE_NONE && !aHighDensity)
 	{
 		if (theZombie)
 		{
@@ -943,6 +1046,23 @@ void Projectile::DoImpact(Zombie* theZombie)
 		{
 			mApp->AddPvzpParticle(aSplatPosX, aSplatPosY, mRenderOrder + 1, aEffect);
 		}
+	}
+
+	if (theZombie && mCustomPierceLeft > 0 &&
+		mMotionType != ProjectileMotion::MOTION_LOBBED &&
+		mProjectileType != ProjectileType::PROJECTILE_COBBIG &&
+		mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
+	{
+		mCustomLastHitZombie = mBoard->ZombieGetID(theZombie);
+		if (mCustomPierceLeft < 99)
+		{
+			mCustomPierceLeft--;
+		}
+		if (mMotionType == ProjectileMotion::MOTION_HOMING)
+		{
+			mTargetZombieID = ZombieID::ZOMBIEID_NULL;
+		}
+		return;
 	}
 
 	Die();
@@ -1003,7 +1123,7 @@ void Projectile::Draw(Graphics* g)
 		aImage = IMAGE_PROJECTILESNOWPEA;
 		break;
 	case ProjectileType::PROJECTILE_FIREBALL:
-		aImage = nullptr;
+		aImage = (mAttachmentID == AttachmentID::ATTACHMENTID_NULL) ? IMAGE_PROJECTILEPEA : nullptr;
 		break;
 	case ProjectileType::PROJECTILE_SPIKE:
 		aImage = IMAGE_PROJECTILECACTUS;
@@ -1212,7 +1332,17 @@ void Projectile::ConvertToFireball(int theGridX)
 
 	mProjectileType = ProjectileType::PROJECTILE_FIREBALL;
 	mHitTorchwoodGridX = theGridX;
-	mApp->PlayFoley(FoleyType::FOLEY_FIREPEA);
+	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 256);
+	if (!aHighDensity)
+	{
+		mApp->PlayFoley(FoleyType::FOLEY_FIREPEA);
+	}
+
+	if (aHighDensity ||
+		mApp->mEffectSystem->mReanimationHolder->mReanimations.mSize >= mApp->mEffectSystem->mReanimationHolder->mReanimations.mMaxSize - 128)
+	{
+		return;
+	}
 
 	float aOffsetX = -25.0f;
 	float aOffsetY = -25.0f;

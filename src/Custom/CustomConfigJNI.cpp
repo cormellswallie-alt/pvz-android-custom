@@ -49,6 +49,27 @@ Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeRefreshCooldowns(
 	PvzCustom::RequestRefreshCooldowns();
 }
 
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeSkipToNextWave(
+	JNIEnv* /*env*/, jclass /*clazz*/)
+{
+	PvzCustom::RequestSkipToNextWave();
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeKillAllZombies(
+	JNIEnv* /*env*/, jclass /*clazz*/)
+{
+	PvzCustom::RequestKillAllZombies();
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeHealAllPlants(
+	JNIEnv* /*env*/, jclass /*clazz*/)
+{
+	PvzCustom::RequestHealAllPlants();
+}
+
 } // extern "C"
 
 #endif

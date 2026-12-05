@@ -492,6 +492,13 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	}
 	mPlantHealth = PvzCustom::GetEffectivePlantMaxHealth(theSeedType, mPlantHealth);
 	mPlantMaxHealth = mPlantHealth;
+	mCustomShotCount = 0;
+	mCustomFireAccum = 0.0f;
+	mCustomRegenAccum = 0.0f;
+	mCustomSecondShotAt = -1;
+	mCustomSoundCooldown = 0;
+	mCustomParticleCooldown = 0;
+	mCustomHighSpeedAnim = false;
 
 	if (mSeedType != SeedType::SEED_FLOWERPOT && IsOnBoard())
 	{
@@ -676,6 +683,15 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 {
 	int aDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
 	Rect aAttackRect = GetPlantAttackRect(PlantWeapon::WEAPON_PRIMARY);
+	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+	bool aIsSpike = TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE);
+	int aBaseDamage = theDamage;
+	if (aIsSpike && PvzCustom::IsCustomActive())
+	{
+		float aSpikeScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr);
+		aBaseDamage = std::max(1, static_cast<int>(std::lround(theDamage * aSpikeScale)));
+		if (mCustomShotCount < 1000000) mCustomShotCount++;
+	}
 
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
@@ -695,9 +711,9 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 			Rect aZombieRect = aZombie->GetZombieRect();
 			if (GetRectOverlap(aAttackRect, aZombieRect) > 0)
 			{
-				int aDamage = theDamage;
+				int aDamage = aBaseDamage;
 				if ((aZombie->mZombieType == ZombieType::ZOMBIE_ZAMBONI || aZombie->mZombieType == ZombieType::ZOMBIE_CATAPULT) &&
-					(TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE)))
+					aIsSpike)
 				{
 					aDamage = 1800;
 
@@ -712,7 +728,46 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 				}
 
 				aZombie->TakeDamage(aDamage, theDamageFlags);
-				mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+				if (PvzCustom::IsCustomActive() && !aZombie->mDead && aAdv.bonusEffect > 0)
+				{
+					switch (static_cast<PvzCustom::PlantBonusEffect>(aAdv.bonusEffect))
+					{
+					case PvzCustom::PlantBonusEffect::CHILL:
+						aZombie->ApplyChill(false);
+						break;
+					case PvzCustom::PlantBonusEffect::BUTTER:
+						aZombie->ApplyButter();
+						break;
+					case PvzCustom::PlantBonusEffect::FIREBALL:
+						aZombie->RemoveColdEffects();
+						break;
+					case PvzCustom::PlantBonusEffect::KNOCKBACK:
+						if (aZombie->mZombieType != ZombieType::ZOMBIE_BOSS && !aZombie->IsDeadOrDying())
+						{
+							aZombie->mPosX = std::min(780.0f, aZombie->mPosX + 20.0f);
+							aZombie->mX = static_cast<int>(aZombie->mPosX);
+						}
+						break;
+					case PvzCustom::PlantBonusEffect::HYPNOTIZE:
+						if (!aZombie->mMindControlled && !aZombie->IsDeadOrDying() &&
+							aZombie->mZombieType != ZombieType::ZOMBIE_BOSS &&
+							aZombie->mZombieType != ZombieType::ZOMBIE_ZAMBONI &&
+							aZombie->mZombieType != ZombieType::ZOMBIE_CATAPULT &&
+							aZombie->mZombieType != ZombieType::ZOMBIE_BUNGEE &&
+							Sexy::Rand(100) < 25)
+						{
+							aZombie->StartMindControlled();
+						}
+						break;
+					default:
+						break;
+					}
+				}
+				if (mCustomSoundCooldown <= 0)
+				{
+					mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
+					mCustomSoundCooldown = 5;
+				}
 			}
 		}
 	}
@@ -922,36 +977,309 @@ void Plant::LaunchStarFruit()
 
 void Plant::StarFruitFire()
 {
-	mApp->PlayFoley(FoleyType::FOLEY_THROW);
-
-	float aShootAngleX = cos(DEG_TO_RAD(30.0f)) * 3.33f;
-	float aShootAngleY = sin(DEG_TO_RAD(30.0f)) * 3.33f;
-	for (int i = 0; i < 5; i++)
+	if (mCustomSoundCooldown <= 0)
 	{
-		Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_STAR);
-		aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
-		aProjectile->mMotionType = ProjectileMotion::MOTION_STAR;
+		mApp->PlayFoley(FoleyType::FOLEY_THROW);
+		mCustomSoundCooldown = 6;
+	}
 
-		switch (i)
+	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+	float aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr);
+	int aVolleys = std::clamp(aAdv.multishotCount, 1, 10);
+
+	for (int v = 0; v < aVolleys; ++v)
+	{
+		float aAngleOffset = (aVolleys > 1) ? ((v - (aVolleys - 1) * 0.5f) * 8.0f) : 0.0f;
+		static constexpr float kBaseAnglesDeg[5] = { 180.0f, 90.0f, -90.0f, 30.0f, -30.0f };
+		for (int i = 0; i < 5; i++)
 		{
-		case 0:     aProjectile->mVelX = -3.33f;         aProjectile->mVelY = 0.0f;             break;
-		case 1:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = 3.33f;             break;
-		case 2:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = -3.33f;            break;
-		case 3:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = aShootAngleY;      break;
-		case 4:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = -aShootAngleY;     break;
-		default:    PVZP_ASSERT(false);                                                               break;
+			Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_STAR);
+			if (!aProjectile)
+				break;
+			aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+			aProjectile->mSourceSeedType = mSeedType;
+			aProjectile->mMotionType = ProjectileMotion::MOTION_STAR;
+			aProjectile->mCustomDamageScale = aDmgScale;
+			aProjectile->mCustomPierceLeft = aAdv.pierceCount;
+			aProjectile->mCustomSplashRadius = aAdv.splashRadius;
+			aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
+			aProjectile->mCustomBonusEffect = aAdv.bonusEffect;
+
+			float aRad = DEG_TO_RAD(kBaseAnglesDeg[i] + aAngleOffset);
+			aProjectile->mVelX = cosf(aRad) * 3.33f;
+			aProjectile->mVelY = sinf(aRad) * 3.33f;
 		}
+	}
+}
+
+bool Plant::HasHighSpeedTarget()
+{
+	if (mSeedType == SeedType::SEED_THREEPEATER)
+	{
+		int rowAbove = mRow - 1;
+		int rowBelow = mRow + 1;
+		return FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr ||
+			(mBoard->RowCanHaveZombies(rowAbove) && FindTargetZombie(rowAbove, PlantWeapon::WEAPON_PRIMARY) != nullptr) ||
+			(mBoard->RowCanHaveZombies(rowBelow) && FindTargetZombie(rowBelow, PlantWeapon::WEAPON_PRIMARY) != nullptr);
+	}
+	if (mSeedType == SeedType::SEED_STARFRUIT)
+	{
+		return FindStarFruitTarget();
+	}
+	if (mSeedType == SeedType::SEED_SPLITPEA)
+	{
+		return FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr ||
+			FindTargetZombie(mRow, PlantWeapon::WEAPON_SECONDARY) != nullptr;
+	}
+	if (mSeedType == SeedType::SEED_CACTUS)
+	{
+		if (mState == PlantState::STATE_CACTUS_HIGH)
+			return FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr;
+		if (mState == PlantState::STATE_CACTUS_LOW)
+			return FindTargetZombie(mRow, PlantWeapon::WEAPON_SECONDARY) != nullptr;
+		return false;
+	}
+	return FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr;
+}
+
+void Plant::FireImmediateHighSpeed()
+{
+	if (mSeedType == SeedType::SEED_THREEPEATER)
+	{
+		int rowAbove = mRow - 1;
+		int rowBelow = mRow + 1;
+		if (mBoard->RowCanHaveZombies(rowBelow))
+			Fire(nullptr, rowBelow, PlantWeapon::WEAPON_PRIMARY);
+		Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+		if (mBoard->RowCanHaveZombies(rowAbove))
+			Fire(nullptr, rowAbove, PlantWeapon::WEAPON_PRIMARY);
+	}
+	else if (mSeedType == SeedType::SEED_STARFRUIT)
+	{
+		Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+	}
+	else if (mSeedType == SeedType::SEED_SPLITPEA)
+	{
+		if (FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr)
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+		if (FindTargetZombie(mRow, PlantWeapon::WEAPON_SECONDARY) != nullptr)
+		{
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_SECONDARY);
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_SECONDARY);
+		}
+	}
+	else if (mSeedType == SeedType::SEED_CACTUS)
+	{
+		if (mState == PlantState::STATE_CACTUS_HIGH)
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+		else if (mState == PlantState::STATE_CACTUS_LOW)
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_SECONDARY);
+	}
+	else if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
+		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
+	{
+		PlantWeapon aWeapon = PlantWeapon::WEAPON_PRIMARY;
+		if (mSeedType == SeedType::SEED_KERNELPULT && Sexy::Rand(4) == 0)
+			aWeapon = PlantWeapon::WEAPON_SECONDARY;
+		Zombie* aTarget = FindTargetZombie(mRow, aWeapon);
+		Fire(aTarget, mRow, aWeapon);
+	}
+	else if (mSeedType == SeedType::SEED_CATTAIL)
+	{
+		Zombie* aTarget = FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY);
+		if (aTarget)
+			Fire(aTarget, mRow, PlantWeapon::WEAPON_PRIMARY);
+	}
+	else if (mSeedType == SeedType::SEED_FUMESHROOM)
+	{
+		if (mCustomParticleCooldown <= 0)
+		{
+			int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0);
+			AddAttachedParticle(mX + 85, mY + 31, aRenderPosition, ParticleEffect::PARTICLE_FUMECLOUD);
+			mCustomParticleCooldown = 16;
+		}
+		Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+	}
+	else if (mSeedType == SeedType::SEED_GLOOMSHROOM)
+	{
+		if (mCustomParticleCooldown <= 0)
+		{
+			int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0);
+			AddAttachedParticle(mX + 40, mY + 40, aRenderPosition, ParticleEffect::PARTICLE_GLOOMCLOUD);
+			mCustomParticleCooldown = 14;
+		}
+		Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+	}
+	else
+	{
+		Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
 	}
 }
 
 void Plant::UpdateShooter()
 {
+	auto getPlantWindup = [this]() -> int {
+		switch (mSeedType)
+		{
+		case SeedType::SEED_GLOOMSHROOM:   return 200;
+		case SeedType::SEED_GATLINGPEA:    return 100;
+		case SeedType::SEED_CATTAIL:
+		case SeedType::SEED_FUMESHROOM:    return 50;
+		case SeedType::SEED_STARFRUIT:     return 40;
+		case SeedType::SEED_MELONPULT:
+		case SeedType::SEED_WINTERMELON:   return 36;
+		case SeedType::SEED_CABBAGEPULT:   return 32;
+		case SeedType::SEED_KERNELPULT:    return 30;
+		case SeedType::SEED_PUFFSHROOM:
+		case SeedType::SEED_SEASHROOM:     return 29;
+		case SeedType::SEED_REPEATER:
+		case SeedType::SEED_LEFTPEATER:
+		case SeedType::SEED_SPLITPEA:      return 26;
+		case SeedType::SEED_SCAREDYSHROOM: return 25;
+		default:                           return 35;
+		}
+	};
+
+	auto getShotsPerCycle = [this]() -> float {
+		switch (mSeedType)
+		{
+		case SeedType::SEED_GATLINGPEA:
+		case SeedType::SEED_GLOOMSHROOM:   return 4.0f;
+		case SeedType::SEED_REPEATER:
+		case SeedType::SEED_LEFTPEATER:
+		case SeedType::SEED_CATTAIL:       return 2.0f;
+		default:                           return 1.0f;
+		}
+	};
+
+	float aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount);
+	float aEffectiveInterval = static_cast<float>(std::max(1, mLaunchRate)) / std::max(0.1f, aRateMult);
+	int aWindup = getPlantWindup();
+	bool aHasSecondTrigger = (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER ||
+		mSeedType == SeedType::SEED_SPLITPEA || mSeedType == SeedType::SEED_CATTAIL);
+	float aHighSpeedThreshold = static_cast<float>(aHasSecondTrigger ? (aWindup * 2 + 12) : (aWindup + 12));
+
+	// High / ultra-high speed path: sub-tick continuous firing, immune to animation windup stall!
+	if (aEffectiveInterval < aHighSpeedThreshold)
+	{
+		if (mShootingCounter > 0)
+		{
+			// Let any in-progress normal windup finish or drain cleanly without resetting it
+			return;
+		}
+
+		bool aHasTarget = HasHighSpeedTarget();
+		if (!aHasTarget)
+		{
+			mCustomFireAccum = std::min(mCustomFireAccum, 0.95f);
+			if (mCustomHighSpeedAnim)
+			{
+				mCustomHighSpeedAnim = false;
+				Reanimation* aHeadReanim = mApp->ReanimationTryToGet(mHeadReanimID);
+				Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+				if (aHeadReanim && aHeadReanim->TrackExists("anim_head_idle"))
+				{
+					aHeadReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
+					aHeadReanim->SetFramesForLayer("anim_head_idle");
+					if (aBodyReanim) aHeadReanim->mAnimRate = aBodyReanim->mAnimRate;
+				}
+				else if (aBodyReanim && aBodyReanim->TrackExists("anim_idle"))
+				{
+					aBodyReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
+					aBodyReanim->SetFramesForLayer("anim_idle");
+					aBodyReanim->mAnimRate = RandRangeFloat(10.0f, 15.0f);
+				}
+			}
+			return;
+		}
+
+		if (!mCustomHighSpeedAnim)
+		{
+			mCustomHighSpeedAnim = true;
+			EndBlink();
+			Reanimation* aHeadReanim = mApp->ReanimationTryToGet(mHeadReanimID);
+			Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+			float aFastAnimRate = std::clamp(35.0f * std::min(aRateMult, 3.5f), 40.0f, 110.0f);
+			if (aHeadReanim && aHeadReanim->TrackExists("anim_shooting"))
+			{
+				aHeadReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
+				aHeadReanim->SetFramesForLayer("anim_shooting");
+				aHeadReanim->mAnimRate = aFastAnimRate;
+			}
+			else if (aBodyReanim && aBodyReanim->TrackExists("anim_shooting"))
+			{
+				aBodyReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
+				aBodyReanim->SetFramesForLayer("anim_shooting");
+				aBodyReanim->mAnimRate = aFastAnimRate;
+			}
+		}
+
+		float aShotsPerCycle = getShotsPerCycle();
+		int aShotsThisTick = 0;
+		constexpr int kMaxShotsPerTick = 6;
+		float aPerShotInterval = std::max(0.16f, aEffectiveInterval / aShotsPerCycle);
+		mCustomFireAccum += 1.0f / aPerShotInterval;
+
+		while (mCustomFireAccum >= 1.0f && aShotsThisTick < kMaxShotsPerTick)
+		{
+			if (aShotsThisTick > 0 && !HasHighSpeedTarget())
+			{
+				mCustomFireAccum = 0.0f;
+				break;
+			}
+			mCustomFireAccum -= 1.0f;
+			FireImmediateHighSpeed();
+			aShotsThisTick++;
+
+			// Live dynamic scaling: recalculate fire rate immediately if per-shot scaling is active
+			float aNewRate = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount);
+			if (aNewRate > aRateMult + 0.01f)
+			{
+				aRateMult = aNewRate;
+				aEffectiveInterval = static_cast<float>(std::max(1, mLaunchRate)) / std::max(0.1f, aRateMult);
+			}
+		}
+		if (mCustomFireAccum > 2.0f)
+		{
+			mCustomFireAccum = 2.0f;
+		}
+		mLaunchCounter = 1;
+		return;
+	}
+
+	// Normal / moderate speed path: classic PvZ animation timing with stall protection
+	if (mCustomHighSpeedAnim)
+	{
+		mCustomHighSpeedAnim = false;
+	}
+
 	mLaunchCounter--;
 	if (mLaunchCounter <= 0)
 	{
-		int aEffectiveRate = PvzCustom::GetEffectivePlantLaunchRate(mSeedType, mLaunchRate);
-		int aJitter = std::min(15, std::max(1, aEffectiveRate / 4));
-		mLaunchCounter = std::max(5, aEffectiveRate - Sexy::Rand(aJitter));
+		// Never interrupt an active shooting windup!
+		if (mShootingCounter > 0)
+		{
+			mLaunchCounter = 1;
+			return;
+		}
+
+		int aNextRate = static_cast<int>(std::lround(aEffectiveInterval));
+		int aJitter = std::min(15, std::max(1, aNextRate / 6));
+		mLaunchCounter = std::max(aWindup + 6, aNextRate - Sexy::Rand(aJitter));
+
+		// Safe dynamic secondary trigger for Repeater / SplitPea / Cattail
+		if (mSeedType == SeedType::SEED_CATTAIL)
+		{
+			mCustomSecondShotAt = (mLaunchCounter >= 115) ? 50 : std::max(aWindup + 2, mLaunchCounter / 2);
+		}
+		else if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER || mSeedType == SeedType::SEED_SPLITPEA)
+		{
+			mCustomSecondShotAt = (mLaunchCounter >= 64) ? 25 : std::max(aWindup + 2, mLaunchCounter / 2);
+		}
+		else
+		{
+			mCustomSecondShotAt = -1;
+		}
 
 		if (mSeedType == SeedType::SEED_THREEPEATER)
 		{
@@ -983,13 +1311,13 @@ void Plant::UpdateShooter()
 		}
 	}
 
-	if (mLaunchCounter == 50 && mSeedType == SeedType::SEED_CATTAIL)
+	if (mCustomSecondShotAt > 0 && mLaunchCounter == mCustomSecondShotAt && mShootingCounter == 0)
 	{
-		FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
-	}
-	if (mLaunchCounter == 25)
-	{
-		if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER)
+		if (mSeedType == SeedType::SEED_CATTAIL)
+		{
+			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
+		}
+		else if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER)
 		{
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
 		}
@@ -1035,8 +1363,16 @@ void Plant::UpdateProductionPlant()
 	}
 	if (mLaunchCounter <= 0)
 	{
-		mLaunchCounter = RandRangeInt(mLaunchRate - 150, mLaunchRate);
-		mApp->PlayFoley(FoleyType::FOLEY_SPAWN_SUN);
+		float aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount);
+		int aScaledRate = std::max(15, static_cast<int>(std::lround(mLaunchRate / std::max(0.1f, aRateMult))));
+		int aJitter = std::min(150, std::max(1, aScaledRate / 6));
+		mLaunchCounter = RandRangeInt(std::max(12, aScaledRate - aJitter), aScaledRate);
+		if (mCustomShotCount < 1000000) mCustomShotCount++;
+		if (mCustomSoundCooldown <= 0)
+		{
+			mApp->PlayFoley(FoleyType::FOLEY_SPAWN_SUN);
+			mCustomSoundCooldown = 10;
+		}
 
 		if (mSeedType == SeedType::SEED_SUNSHROOM)
 		{
@@ -2870,6 +3206,24 @@ void Plant::Update()
 
 	if (doUpdate)
 	{
+		if (mCustomSoundCooldown > 0) mCustomSoundCooldown--;
+		if (mCustomParticleCooldown > 0) mCustomParticleCooldown--;
+
+		if (IsInPlay() && !mDead && mPlantHealth > 0 && mPlantHealth < mPlantMaxHealth && PvzCustom::IsCustomActive())
+		{
+			PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+			if (aAdv.regenPerSec > 0)
+			{
+				mCustomRegenAccum += static_cast<float>(aAdv.regenPerSec) / 100.0f;
+				if (mCustomRegenAccum >= 1.0f)
+				{
+					int aHeal = static_cast<int>(mCustomRegenAccum);
+					mPlantHealth = std::min(mPlantMaxHealth, mPlantHealth + aHeal);
+					mCustomRegenAccum -= static_cast<float>(aHeal);
+				}
+			}
+		}
+
 		UpdateAbilities();
 		Animate();
 
@@ -3275,7 +3629,8 @@ void Plant::UpdateShooting()
 		{
 			Reanimation* aHeadBackReanim = mApp->ReanimationTryToGet(mHeadReanimID2);
 			Reanimation* aHeadFrontReanim = mApp->ReanimationTryToGet(mHeadReanimID);
-			if (aHeadFrontReanim->mLoopType == ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD && mLaunchCounter > 25)
+			int aSplitCutoff = (mCustomSecondShotAt > 0) ? mCustomSecondShotAt : 25;
+			if (aHeadFrontReanim->mLoopType == ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD && mLaunchCounter > aSplitCutoff)
 			{
 				Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
 			}
@@ -4479,20 +4834,33 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
 
 void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
 {
+	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+	float aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr);
+	int aMultishot = std::clamp(aAdv.multishotCount, 1, 10);
+
 	if (mSeedType == SeedType::SEED_FUMESHROOM)
 	{
-		DoRowAreaDamage(20, 2U);
-		mApp->PlayFoley(FoleyType::FOLEY_FUME);
+		int aAreaDmg = std::max(1, static_cast<int>(std::lround(20.0 * aDmgScale * aMultishot)));
+		DoRowAreaDamage(aAreaDmg, 2U);
+		if (mCustomSoundCooldown <= 0)
+		{
+			mApp->PlayFoley(FoleyType::FOLEY_FUME);
+			mCustomSoundCooldown = 8;
+		}
+		if (mCustomShotCount < 1000000) mCustomShotCount++;
 		return;
 	}
 	if (mSeedType == SeedType::SEED_GLOOMSHROOM)
 	{
-		DoRowAreaDamage(20, 2U);
+		int aAreaDmg = std::max(1, static_cast<int>(std::lround(20.0 * aDmgScale * aMultishot)));
+		DoRowAreaDamage(aAreaDmg, 2U);
+		if (mCustomShotCount < 1000000) mCustomShotCount++;
 		return;
 	}
 	if (mSeedType == SeedType::SEED_STARFRUIT)
 	{
 		StarFruitFire();
+		if (mCustomShotCount < 1000000) mCustomShotCount++;
 		return;
 	}
 
@@ -4543,14 +4911,18 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aProjectileType = ProjectileType::PROJECTILE_BUTTER;
 	}
 
-	mApp->PlayFoley(FoleyType::FOLEY_THROW);
-	if (mSeedType == SeedType::SEED_SNOWPEA || mSeedType == SeedType::SEED_WINTERMELON)
+	if (mCustomSoundCooldown <= 0)
 	{
-		mApp->PlayFoley(FoleyType::FOLEY_SNOW_PEA_SPARKLES);
-	}
-	else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SCAREDYSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
-	{
-		mApp->PlayFoley(FoleyType::FOLEY_PUFF);
+		mApp->PlayFoley(FoleyType::FOLEY_THROW);
+		if (mSeedType == SeedType::SEED_SNOWPEA || mSeedType == SeedType::SEED_WINTERMELON)
+		{
+			mApp->PlayFoley(FoleyType::FOLEY_SNOW_PEA_SPARKLES);
+		}
+		else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SCAREDYSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
+		{
+			mApp->PlayFoley(FoleyType::FOLEY_PUFF);
+		}
+		mCustomSoundCooldown = 6;
 	}
 
 	int aOriginX, aOriginY;
@@ -4663,113 +5035,152 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		aOriginY -= 5;
 	}
 
-	if (mSeedType == SeedType::SEED_SNOWPEA)
+	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 220);
+	if (!aHighDensity)
 	{
-		int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
-		mApp->AddPvzpParticle(aOriginX + 8, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_SNOWPEA_PUFF);
-	}
-	else if (mSeedType == SeedType::SEED_PUFFSHROOM)
-	{
-		int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
-		mApp->AddPvzpParticle(aOriginX + 18, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_PUFFSHROOM_MUZZLE);
-	}
-	else if (mSeedType == SeedType::SEED_SCAREDYSHROOM)
-	{
-		int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
-		mApp->AddPvzpParticle(aOriginX + 27, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_PUFFSHROOM_MUZZLE);
+		if (mSeedType == SeedType::SEED_SNOWPEA)
+		{
+			int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
+			mApp->AddPvzpParticle(aOriginX + 8, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_SNOWPEA_PUFF);
+		}
+		else if (mSeedType == SeedType::SEED_PUFFSHROOM)
+		{
+			int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
+			mApp->AddPvzpParticle(aOriginX + 18, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_PUFFSHROOM_MUZZLE);
+		}
+		else if (mSeedType == SeedType::SEED_SCAREDYSHROOM)
+		{
+			int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, mRow, 1);
+			mApp->AddPvzpParticle(aOriginX + 27, aOriginY + 13, aRenderPosition, ParticleEffect::PARTICLE_PUFFSHROOM_MUZZLE);
+		}
 	}
 
-	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
-	aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
-	aProjectile->mSourceSeedType = mSeedType;
+	int aShotCount = (mSeedType == SeedType::SEED_COBCANNON) ? std::min(aMultishot, 3) : aMultishot;
+	bool aIsBackwards = (mSeedType == SeedType::SEED_LEFTPEATER) ||
+		(mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY);
 
-	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
-		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
+	for (int aShotIdx = 0; aShotIdx < aShotCount; ++aShotIdx)
 	{
-		float aRangeX, aRangeY;
-		if (theTargetZombie)
+		int aSpawnX = aOriginX;
+		int aSpawnY = aOriginY;
+		if (aShotIdx > 0 && mSeedType != SeedType::SEED_COBCANNON)
 		{
-			Rect aZombieRect = theTargetZombie->GetZombieRect();
-			aRangeX = theTargetZombie->ZombieTargetLeadX(50.0f) - aOriginX - 30.0f;
-			aRangeY = aZombieRect.mY - aOriginY;
-
-			if (theTargetZombie->mZombiePhase == ZombiePhase::PHASE_DOLPHIN_RIDING)
-			{
-				aRangeX -= 60.0f;
-			}
-			if (theTargetZombie->mZombieType == ZombieType::ZOMBIE_POGO && theTargetZombie->mHasObject)
-			{
-				aRangeX -= 60.0f;
-			}
-			if (theTargetZombie->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL)
-			{
-				aRangeX -= 40.0f;
-			}
-			if (theTargetZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
-			{
-				aRangeY = mBoard->GridToPixelY(8, mRow) - aOriginY;
-			}
-		}
-		else
-		{
-			aRangeX = 700.0f - aOriginX;
-			aRangeY = 0.0f;
-		}
-		if (aRangeX < 40.0f)
-		{
-			aRangeX = 40.0f;
+			aSpawnX += aIsBackwards ? (aShotIdx * 9) : (-aShotIdx * 9);
+			aSpawnY += static_cast<int>(std::lround((aShotIdx - (aShotCount - 1) * 0.5f) * 3.0f));
 		}
 
-		aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
-		aProjectile->mVelX = aRangeX / 120.0f;
-		aProjectile->mVelY = 0.0f;
-		aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
-		aProjectile->mAccZ = 0.115f;
-	}
-	else if (mSeedType == SeedType::SEED_THREEPEATER)
-	{
-		if (theRow < mRow)
+		Projectile* aProjectile = mBoard->AddProjectile(aSpawnX, aSpawnY, mRenderOrder - 1, theRow, aProjectileType);
+		if (!aProjectile)
+			break;
+		aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+		aProjectile->mSourceSeedType = mSeedType;
+		aProjectile->mCustomDamageScale = aDmgScale;
+		aProjectile->mCustomPierceLeft = aAdv.pierceCount;
+		aProjectile->mCustomSplashRadius = aAdv.splashRadius;
+		aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
+		aProjectile->mCustomBonusEffect = aAdv.bonusEffect;
+
+		if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
+			mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
 		{
-			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
-			aProjectile->mVelY = -3.0f;
-			aProjectile->mShadowY += 80.0f;
+			float aRangeX, aRangeY;
+			if (theTargetZombie)
+			{
+				Rect aZombieRect = theTargetZombie->GetZombieRect();
+				aRangeX = theTargetZombie->ZombieTargetLeadX(50.0f) - aOriginX - 30.0f;
+				aRangeY = aZombieRect.mY - aOriginY;
+
+				if (theTargetZombie->mZombiePhase == ZombiePhase::PHASE_DOLPHIN_RIDING)
+				{
+					aRangeX -= 60.0f;
+				}
+				if (theTargetZombie->mZombieType == ZombieType::ZOMBIE_POGO && theTargetZombie->mHasObject)
+				{
+					aRangeX -= 60.0f;
+				}
+				if (theTargetZombie->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL)
+				{
+					aRangeX -= 40.0f;
+				}
+				if (theTargetZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+				{
+					aRangeY = mBoard->GridToPixelY(8, mRow) - aOriginY;
+				}
+			}
+			else
+			{
+				aRangeX = 700.0f - aOriginX;
+				aRangeY = 0.0f;
+			}
+			if (aRangeX < 40.0f)
+			{
+				aRangeX = 40.0f;
+			}
+			if (aShotIdx > 0)
+			{
+				aRangeX += (aShotIdx - (aShotCount - 1) * 0.5f) * 18.0f;
+			}
+
+			aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
+			aProjectile->mVelX = aRangeX / 120.0f;
+			aProjectile->mVelY = 0.0f;
+			aProjectile->mVelZ = aRangeY / 120.0f - 7.0f - (aShotIdx * 0.15f);
+			aProjectile->mAccZ = 0.115f;
 		}
-		else if (theRow > mRow)
+		else if (mSeedType == SeedType::SEED_THREEPEATER)
 		{
-			aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
-			aProjectile->mVelY = 3.0f;
-			aProjectile->mShadowY -= 80.0f;
+			if (theRow < mRow)
+			{
+				aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
+				aProjectile->mVelY = -3.0f;
+				aProjectile->mShadowY += 80.0f;
+			}
+			else if (theRow > mRow)
+			{
+				aProjectile->mMotionType = ProjectileMotion::MOTION_THREEPEATER;
+				aProjectile->mVelY = 3.0f;
+				aProjectile->mShadowY -= 80.0f;
+			}
+		}
+		else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
+		{
+			aProjectile->mMotionType = ProjectileMotion::MOTION_PUFF;
+		}
+		else if (mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
+		{
+			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+		}
+		else if (mSeedType == SeedType::SEED_LEFTPEATER)
+		{
+			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+		}
+		else if (mSeedType == SeedType::SEED_CATTAIL)
+		{
+			aProjectile->mVelX = 2.0f;
+			aProjectile->mMotionType = ProjectileMotion::MOTION_HOMING;
+			aProjectile->mTargetZombieID = mBoard->ZombieGetID(theTargetZombie);
+		}
+		else if (mSeedType == SeedType::SEED_COBCANNON)
+		{
+			aProjectile->mVelX = 0.001f;
+			aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+			aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
+			aProjectile->mVelY = 0.0f;
+			aProjectile->mAccZ = 0.0f;
+			aProjectile->mVelZ = -8.0f;
+			float aCobOffset = (aShotCount > 1) ? ((aShotIdx - (aShotCount - 1) * 0.5f) * 50.0f) : 0.0f;
+			aProjectile->mCobTargetX = std::clamp(mTargetX - 40.0f + aCobOffset, 60.0f, 760.0f);
+			aProjectile->mCobTargetRow = mBoard->PixelToGridYKeepOnBoard(mTargetX, mTargetY);
+		}
+
+		if (aAdv.bonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::FIREBALL) &&
+			(aProjectileType == ProjectileType::PROJECTILE_PEA || aProjectileType == ProjectileType::PROJECTILE_SNOWPEA))
+		{
+			aProjectile->ConvertToFireball(-2);
 		}
 	}
-	else if (mSeedType == SeedType::SEED_PUFFSHROOM || mSeedType == SeedType::SEED_SEASHROOM)
-	{
-		aProjectile->mMotionType = ProjectileMotion::MOTION_PUFF;
-	}
-	else if (mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
-	{
-		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-	}
-	else if (mSeedType == SeedType::SEED_LEFTPEATER)
-	{
-		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-	}
-	else if (mSeedType == SeedType::SEED_CATTAIL)
-	{
-		aProjectile->mVelX = 2.0f;
-		aProjectile->mMotionType = ProjectileMotion::MOTION_HOMING;
-		aProjectile->mTargetZombieID = mBoard->ZombieGetID(theTargetZombie);
-	}
-	else if (mSeedType == SeedType::SEED_COBCANNON)
-	{
-		aProjectile->mVelX = 0.001f;
-		aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
-		aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
-		aProjectile->mVelY = 0.0f;
-		aProjectile->mAccZ = 0.0f;
-		aProjectile->mVelZ = -8.0f;
-		aProjectile->mCobTargetX = mTargetX - 40;
-		aProjectile->mCobTargetRow = mBoard->PixelToGridYKeepOnBoard(mTargetX, mTargetY);
-	}
+
+	if (mCustomShotCount < 1000000) mCustomShotCount++;
 }
 
 Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
@@ -4935,6 +5346,22 @@ int Plant::DistanceToClosestZombie()
 
 void Plant::Die()
 {
+	if (!mDead && IsOnBoard() && mApp->mGameScene == GameScenes::SCENE_PLAYING &&
+		mPlantHealth <= 0 && !mBoard->HasLevelAwardDropped() &&
+		mSeedType != SeedType::SEED_CHERRYBOMB && mSeedType != SeedType::SEED_DOOMSHROOM &&
+		mSeedType != SeedType::SEED_JALAPENO && mSeedType != SeedType::SEED_POTATOMINE &&
+		mSeedType != SeedType::SEED_SQUASH && PvzCustom::IsCustomActive())
+	{
+		PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
+		if (aAdv.explodeOnDeath)
+		{
+			mBoard->KillAllZombiesInRadius(mRow, mX + 40, mY + 40, 115, 1, true, GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY));
+			mApp->AddPvzpParticle(mX + 40, mY + 40, mRenderOrder + 1, ParticleEffect::PARTICLE_POWIE);
+			mApp->PlaySample(Sexy::SOUND_CHERRYBOMB);
+			mBoard->ShakeBoard(3, -4);
+		}
+	}
+
 	if (IsOnBoard() && mSeedType == SeedType::SEED_TANGLEKELP)
 	{
 		Zombie* aZombie = mBoard->ZombieTryToGet(mTargetZombieID);

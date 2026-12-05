@@ -1,6 +1,6 @@
 /*
- * In-game and pre-launch Custom Gameplay & Unit Stats Settings Dialog.
- * Uses pure Android framework widgets so it renders reliably in both SDLActivity and AppCompatActivity.
+ * Modernized Adaptive In-Game & Pre-Launch Custom Gameplay / Level / Plant Workshop Dialog.
+ * Uses pure Android framework widgets so it renders crisply in both SDLActivity and AppCompatActivity.
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
@@ -12,7 +12,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -24,9 +26,9 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -41,16 +43,34 @@ import java.util.List;
 import java.util.Locale;
 
 public final class CustomSettingsDialog {
-    private static final int COLOR_BG = 0xF5142419;
-    private static final int COLOR_CARD = 0xFF1D3324;
-    private static final int COLOR_CARD_BORDER = 0xFF2F543B;
-    private static final int COLOR_ACCENT = 0xFF4CAF50;
-    private static final int COLOR_ACCENT_DARK = 0xFF2E7D32;
-    private static final int COLOR_WARN = 0xFFFFB74D;
-    private static final int COLOR_DANGER = 0xFFC62828;
-    private static final int COLOR_TEXT = 0xFFF1F8E9;
-    private static final int COLOR_SUBTEXT = 0xFFA5D6A7;
-    private static final int COLOR_INPUT_BG = 0xFF102015;
+    // Modern Deep-Forest Emerald Palette
+    private static final int COLOR_BG          = 0xFA0B1610;
+    private static final int COLOR_SIDEBAR     = 0xFF08110C;
+    private static final int COLOR_CARD        = 0xFF13241A;
+    private static final int COLOR_CARD_HERO   = 0xFF162D20;
+    private static final int COLOR_BORDER      = 0xFF244330;
+    private static final int COLOR_BORDER_HI   = 0xFF3E8E5A;
+    private static final int COLOR_ACCENT      = 0xFF2ECC71;
+    private static final int COLOR_ACCENT_DARK = 0xFF1E8449;
+    private static final int COLOR_AMBER       = 0xFFFFB74D;
+    private static final int COLOR_CYAN        = 0xFF4DD0E1;
+    private static final int COLOR_DANGER      = 0xFFD32F2F;
+    private static final int COLOR_TEXT        = 0xFFF0FDF4;
+    private static final int COLOR_SUBTEXT     = 0xFF9AC4AA;
+    private static final int COLOR_MUTED       = 0xFF6B9079;
+    private static final int COLOR_INPUT_BG    = 0xFF0A140E;
+    private static final int COLOR_CHIP_BG     = 0xFF1A3224;
+    private static final int COLOR_CHIP_ACTIVE = 0xFF245737;
+
+    private static final String[] TAB_ICONS = {"🎮", "🗺️", "🌱", "🧟", "⚡"};
+    private static final String[] TAB_NAMES = {"玩法画面", "关卡精调", "植物高阶", "僵尸数值", "预设工具"};
+    private static final String[] TAB_FULL_TITLES = {
+        "🎮 核心玩法与画面显示",
+        "🗺️ 自定义关卡与波次精调",
+        "🌱 植物基础数值与高阶动态机制",
+        "🧟 僵尸全局与单体属性调整",
+        "⚡ 精选玩法预设与局内即时工具"
+    };
 
     private final Context context;
     private final boolean isInGame;
@@ -59,69 +79,118 @@ public final class CustomSettingsDialog {
     private Dialog dialog;
     private JSONObject config;
     private int currentTab = 0;
+    private boolean isLandscape = false;
+    private boolean suppressEvents = false;
 
-    private final Button[] tabButtons = new Button[4];
-    private final LinearLayout[] tabPanels = new LinearLayout[4];
+    private final Button[] tabButtons = new Button[5];
+    private final LinearLayout[] tabPanels = new LinearLayout[5];
+    private TextView tvHeaderTitle;
+    private TextView tvHeaderBadge;
+    private ScrollView mainScrollView;
 
-    // Tab 0 controls
+    // Tab 0: Core Gameplay & Display
     private Switch swEnabled;
+    private Switch swStretchFullscreen;
     private Spinner spMode;
     private TextView tvModeDesc;
-    private EditText etInitialSun;
-    private SeekBar sbGameSpeed;
-    private TextView tvGameSpeed;
+    private NumberControl ncGameSpeed;
     private Switch swAutoCollect;
     private Switch swNoCooldown;
-    private Switch swStretchFullscreen;
-    private SeekBar sbCooldownMult;
-    private TextView tvCooldownMult;
-    private SeekBar sbSunDropMult;
-    private TextView tvSunDropMult;
-    private SeekBar sbSunValuePct;
-    private TextView tvSunValuePct;
+    private NumberControl ncCooldownMult;
+
+    // Tab 1: Custom Level Configuration
+    private NumberControl ncInitialSun;
+    private Switch swUnlimitedSun;
+    private NumberControl ncSunCap;
+    private NumberControl ncSunDropMult;
+    private NumberControl ncSunValuePct;
     private Spinner spSeedSlots;
-    private SeekBar sbWaveDensity;
-    private TextView tvWaveDensity;
-    private SeekBar sbWaveCount;
-    private TextView tvWaveCount;
+    private NumberControl ncExactWaveCount;
+    private NumberControl ncWaveCountMult;
+    private NumberControl ncWaveDensityMult;
+    private NumberControl ncFirstWaveDelay;
+    private NumberControl ncWaveIntervalMult;
+    private Spinner spZombiePool;
+    private TextView tvZombiePoolDesc;
+    private Switch swFreePlantAnywhere;
+    private Switch swDisableFog;
+    private Switch swDisableGraves;
+    private Switch swInfiniteMowers;
 
-    // Tab 1 (Plants) controls
-    private SeekBar sbPlantCost;
-    private TextView tvPlantCost;
-    private SeekBar sbPlantHp;
-    private TextView tvPlantHp;
-    private SeekBar sbPlantDmg;
-    private TextView tvPlantDmg;
-    private SeekBar sbPlantRate;
-    private TextView tvPlantRate;
+    // Tab 2: Plants (Global + Per-Plant Scope Toggle)
+    private boolean plantScopePerUnit = false;
+    private Button btnScopeGlobal;
+    private Button btnScopePerPlant;
+    private LinearLayout plantGlobalContainer;
+    private LinearLayout plantUnitContainer;
+
+    // Tab 2 - Global Plant Controls
+    private NumberControl ncGlobalPlantCost;
+    private NumberControl ncGlobalPlantHp;
+    private NumberControl ncGlobalPlantDmg;
+    private NumberControl ncGlobalPlantRate;
+    private NumberControl ncGlobalRateScale;
+    private NumberControl ncGlobalRateAdd;
+    private NumberControl ncGlobalMaxRate;
+    private NumberControl ncGlobalDmgScale;
+    private NumberControl ncGlobalDmgAdd;
+    private NumberControl ncGlobalMaxDmg;
+    private TextView tvGlobalPreview;
+    private NumberControl ncGlobalMultishot;
+    private NumberControl ncGlobalPierce;
+    private NumberControl ncGlobalCritChance;
+    private NumberControl ncGlobalCritMult;
+    private NumberControl ncGlobalSplashRad;
+    private NumberControl ncGlobalSplashPct;
+    private Spinner spGlobalBonusEffect;
+    private NumberControl ncGlobalRegen;
+    private Switch swGlobalExplode;
+
+    // Tab 2 - Per-Plant Controls
+    private EditText etPlantSearch;
     private Spinner spPlantUnit;
+    private final List<CustomConfigCatalog.PlantInfo> filteredPlants = new ArrayList<>();
+    private int selectedPlantId = 0;
     private TextView tvPlantRef;
-    private EditText etPlantCost;
-    private EditText etPlantCooldown;
-    private EditText etPlantHp;
-    private EditText etPlantDmgMult;
-    private EditText etPlantRateMult;
-    private TextView tvPlantOverrideSummary;
+    private NumberControl ncUnitPlantCost;
+    private NumberControl ncUnitPlantCd;
+    private NumberControl ncUnitPlantHp;
+    private NumberControl ncUnitPlantDmg;
+    private NumberControl ncUnitPlantRate;
+    private NumberControl ncUnitRateScale;
+    private NumberControl ncUnitRateAdd;
+    private NumberControl ncUnitMaxRate;
+    private NumberControl ncUnitDmgScale;
+    private NumberControl ncUnitDmgAdd;
+    private NumberControl ncUnitMaxDmg;
+    private TextView tvUnitPreview;
+    private NumberControl ncUnitMultishot;
+    private NumberControl ncUnitPierce;
+    private NumberControl ncUnitCritChance;
+    private NumberControl ncUnitCritMult;
+    private NumberControl ncUnitSplashRad;
+    private NumberControl ncUnitSplashPct;
+    private Spinner spUnitBonusEffect;
+    private NumberControl ncUnitRegen;
+    private Spinner spUnitExplode;
+    private LinearLayout plantOverrideChipsBox;
+    private TextView tvPlantOverrideEmpty;
 
-    // Tab 2 (Zombies) controls
-    private SeekBar sbZombieHp;
-    private TextView tvZombieHp;
-    private SeekBar sbZombieSpeed;
-    private TextView tvZombieSpeed;
-    private SeekBar sbZombieDmg;
-    private TextView tvZombieDmg;
+    // Tab 3: Zombies
+    private NumberControl ncZombieHp;
+    private NumberControl ncZombieSpeed;
+    private NumberControl ncZombieDmg;
+    private EditText etZombieSearch;
     private Spinner spZombieUnit;
+    private final List<CustomConfigCatalog.ZombieInfo> filteredZombies = new ArrayList<>();
+    private int selectedZombieId = 0;
     private TextView tvZombieRef;
-    private EditText etZombieBodyHp;
-    private EditText etZombieHpMult;
-    private EditText etZombieSpeedMult;
-    private EditText etZombieDmgMult;
-    private TextView tvZombieOverrideSummary;
-
-    // Tab 3 (Presets & Summary)
-    private TextView tvConfigSummary;
-
-    private boolean suppressListeners = false;
+    private NumberControl ncUnitZombieBodyHp;
+    private NumberControl ncUnitZombieHpMult;
+    private NumberControl ncUnitZombieSpeedMult;
+    private NumberControl ncUnitZombieDmgMult;
+    private LinearLayout zombieOverrideChipsBox;
+    private TextView tvZombieOverrideEmpty;
 
     public static void show(Context context, boolean isInGame, Runnable onDismiss) {
         new CustomSettingsDialog(context, isInGame, onDismiss).open();
@@ -135,1075 +204,1989 @@ public final class CustomSettingsDialog {
     }
 
     private void open() {
-        dialog = new Dialog(context, android.R.style.Theme_Black_NoTitleBar);
+        dialog = new Dialog(context, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCanceledOnTouchOutside(true);
 
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(makeRoundedBg(COLOR_BG, COLOR_CARD_BORDER, dp(14), dp(1)));
-        root.setPadding(dp(12), dp(10), dp(12), dp(10));
+        DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        isLandscape = dm.widthPixels > dm.heightPixels;
 
-        // Header
-        LinearLayout header = new LinearLayout(context);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(context);
-        title.setText("⚙ PvZ 自定义玩法与数值设置");
-        title.setTextColor(COLOR_TEXT);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        title.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        header.addView(title, titleLp);
+        LinearLayout rootShell = new LinearLayout(context);
+        rootShell.setOrientation(isLandscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        rootShell.setBackground(makeRoundRect(COLOR_BG, COLOR_BORDER_HI, 16, 1.5f));
+        rootShell.setClipToPadding(false);
 
-        swEnabled = new Switch(context);
-        swEnabled.setText("启用自定义 ");
-        swEnabled.setTextColor(COLOR_WARN);
-        swEnabled.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        swEnabled.setOnCheckedChangeListener((b, checked) -> {
-            if (!suppressListeners) putSafe("enabled", checked);
-        });
-        header.addView(swEnabled);
-        root.addView(header);
-
-        // Tabs bar
-        LinearLayout tabBar = new LinearLayout(context);
-        tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams tabBarLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tabBarLp.topMargin = dp(8);
-        tabBarLp.bottomMargin = dp(8);
-        String[] tabTitles = {"🎮 玩法与关卡", "🌱 植物数值", "🧟 僵尸数值", "⚡ 预设与工具"};
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            Button btn = new Button(context);
-            btn.setText(tabTitles[i]);
-            btn.setAllCaps(false);
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            btn.setPadding(dp(4), dp(6), dp(4), dp(6));
-            btn.setMinHeight(0);
-            btn.setMinimumHeight(dp(34));
-            btn.setOnClickListener(v -> selectTab(idx));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(2), 0, dp(2), 0);
-            tabBar.addView(btn, lp);
-            tabButtons[i] = btn;
+        if (isLandscape) {
+            rootShell.addView(buildLandscapeSidebar(), new LinearLayout.LayoutParams(dp(122), ViewGroup.LayoutParams.MATCH_PARENT));
+            rootShell.addView(buildRightContentColumn(), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        } else {
+            rootShell.addView(buildPortraitTopBar());
+            rootShell.addView(buildRightContentColumn(), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
-        root.addView(tabBar, tabBarLp);
 
-        // Scrollable body holding 4 panels
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        LinearLayout bodyHost = new LinearLayout(context);
-        bodyHost.setOrientation(LinearLayout.VERTICAL);
+        dialog.setContentView(rootShell);
 
-        tabPanels[0] = buildLevelTab();
-        tabPanels[1] = buildPlantTab();
-        tabPanels[2] = buildZombieTab();
-        tabPanels[3] = buildPresetTab();
-        for (LinearLayout panel : tabPanels) {
-            bodyHost.addView(panel, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        Window win = dialog.getWindow();
+        if (win != null) {
+            int maxW = Math.min((int) (dm.widthPixels * (isLandscape ? 0.94f : 0.96f)), dp(960));
+            int maxH = Math.min((int) (dm.heightPixels * (isLandscape ? 0.93f : 0.90f)), dp(720));
+            win.setLayout(maxW, maxH);
+            win.setGravity(Gravity.CENTER);
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            if (isInGame) {
+                win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                WindowManager.LayoutParams lp = win.getAttributes();
+                lp.dimAmount = 0.62f;
+                win.setAttributes(lp);
+            }
         }
-        scroll.addView(bodyHost);
-        root.addView(scroll, scrollLp);
 
-        // Footer bar
-        LinearLayout footer = new LinearLayout(context);
-        footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        footerLp.topMargin = dp(8);
-
-        Button btnReset = makeActionButton("恢复原版默认", COLOR_DANGER);
-        btnReset.setOnClickListener(v -> {
-            config = CustomConfigBridge.createDefaultConfig();
-            putSafe("enabled", false);
-            bindConfigToViews();
-            Toast.makeText(context, "已恢复原版默认（点击保存生效）", Toast.LENGTH_SHORT).show();
-        });
-
-        Button btnCancel = makeActionButton("取消", 0xFF455A64);
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
-
-        Button btnSave = makeActionButton("保存并生效", COLOR_ACCENT_DARK);
-        btnSave.setOnClickListener(v -> {
-            collectPendingInputs();
-            boolean ok = CustomConfigBridge.saveAndApply(context, config, isInGame);
-            String msg = ok
-                    ? (isInGame ? "配置已保存并热更新生效！（初始阳光/卡槽/波次将在下一关生效）" : "配置已保存，启动游戏后自动生效！")
-                    : "配置已写入磁盘";
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show();
-            dialog.dismiss();
-        });
-
-        LinearLayout.LayoutParams fLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        fLp1.setMargins(0, 0, dp(4), 0);
-        LinearLayout.LayoutParams fLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f);
-        fLp2.setMargins(dp(4), 0, dp(4), 0);
-        LinearLayout.LayoutParams fLp3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
-        fLp3.setMargins(dp(4), 0, 0, 0);
-        footer.addView(btnReset, fLp1);
-        footer.addView(btnCancel, fLp2);
-        footer.addView(btnSave, fLp3);
-        root.addView(footer, footerLp);
-
-        dialog.setContentView(root);
         dialog.setOnDismissListener(d -> {
-            if (onDismissCallback != null) onDismissCallback.run();
+            if (onDismissCallback != null) {
+                onDismissCallback.run();
+            }
         });
-
-        Window w = dialog.getWindow();
-        if (w != null) {
-            DisplayMetrics dm = context.getResources().getDisplayMetrics();
-            int width = (int) (dm.widthPixels * 0.92f);
-            int height = (int) (dm.heightPixels * 0.90f);
-            w.setLayout(width, height);
-            w.setBackgroundDrawableResource(android.R.color.transparent);
-            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
 
         bindConfigToViews();
-        selectTab(0);
+        switchTab(0);
         dialog.show();
     }
 
-    private LinearLayout buildLevelTab() {
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
+    // ==================== SHELL LAYOUTS ====================
 
-        // Card 1: Gameplay Mode
-        LinearLayout modeCard = makeCard("玩法类型");
-        spMode = makeSpinner(CustomConfigCatalog.GAMEPLAY_MODE_NAMES);
-        spMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                tvModeDesc.setText(CustomConfigCatalog.GAMEPLAY_MODE_DESCS[pos]);
-                if (!suppressListeners) putSafe("gameplayMode", pos);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        modeCard.addView(spMode);
-        tvModeDesc = makeSubText("");
-        tvModeDesc.setPadding(0, dp(4), 0, 0);
-        modeCard.addView(tvModeDesc);
-        panel.addView(modeCard);
+    private View buildLandscapeSidebar() {
+        LinearLayout rail = new LinearLayout(context);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setPadding(dp(8), dp(12), dp(8), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(COLOR_SIDEBAR);
+        float r = dp(16);
+        bg.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
+        rail.setBackground(bg);
 
-        // Card 2: Real-time rhythm & QoL
-        LinearLayout rhythmCard = makeCard("节奏与便捷开关（局内保存即刻生效）");
-        tvGameSpeed = makeLabel("");
-        sbGameSpeed = makeSeekBar(14, p -> {
-            double val = 0.5 + p * 0.25;
-            tvGameSpeed.setText(String.format(Locale.US, "游戏倍速：%.2fx", val));
-            if (!suppressListeners) putSafe("gameSpeed", val);
-        });
-        rhythmCard.addView(tvGameSpeed);
-        rhythmCard.addView(sbGameSpeed);
+        TextView brand = new TextView(context);
+        brand.setText("🌿 自定义工坊");
+        brand.setTextColor(COLOR_TEXT);
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        brand.setTypeface(null, Typeface.BOLD);
+        brand.setGravity(Gravity.CENTER);
+        rail.addView(brand);
 
-        swStretchFullscreen = makeSwitch("全屏铺满显示（去除手机左右黑边）", checked -> {
-            if (!suppressListeners) putSafe("stretchFullscreen", checked);
-        });
-        swAutoCollect = makeSwitch("自动收集阳光与金币", checked -> {
-            if (!suppressListeners) putSafe("autoCollectSun", checked);
-        });
-        swNoCooldown = makeSwitch("植物无冷却（立即刷新）", checked -> {
-            if (!suppressListeners) putSafe("noCooldown", checked);
-        });
-        rhythmCard.addView(swStretchFullscreen);
-        rhythmCard.addView(swAutoCollect);
-        rhythmCard.addView(swNoCooldown);
+        TextView ver = new TextView(context);
+        ver.setText("v3.1 · 无攻速限制");
+        ver.setTextColor(COLOR_ACCENT);
+        ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        ver.setGravity(Gravity.CENTER);
+        ver.setPadding(0, dp(2), 0, dp(10));
+        rail.addView(ver);
 
-        tvCooldownMult = makeLabel("");
-        sbCooldownMult = makeSeekBar(29, p -> {
-            double val = 0.1 + p * 0.1;
-            tvCooldownMult.setText(String.format(Locale.US, "冷却时间倍率：%.1fx（越小越快）", val));
-            if (!suppressListeners) putSafe("cooldownMult", val);
-        });
-        rhythmCard.addView(tvCooldownMult);
-        rhythmCard.addView(sbCooldownMult);
-
-        tvSunValuePct = makeLabel("");
-        sbSunValuePct = makeSeekBar(14, p -> {
-            int pct = 50 + p * 25;
-            tvSunValuePct.setText(String.format(Locale.US, "单个阳光收益：%d%%（普通阳光=%d）", pct, Math.round(25 * pct / 100.0)));
-            if (!suppressListeners) putSafe("sunValuePercent", pct);
-        });
-        rhythmCard.addView(tvSunValuePct);
-        rhythmCard.addView(sbSunValuePct);
-
-        tvSunDropMult = makeLabel("");
-        sbSunDropMult = makeSeekBar(28, p -> {
-            double val = 0.2 + p * 0.1;
-            tvSunDropMult.setText(String.format(Locale.US, "天降阳光间隔倍率：%.1fx（越小掉得越快）", val));
-            if (!suppressListeners) putSafe("sunDropIntervalMult", val);
-        });
-        rhythmCard.addView(tvSunDropMult);
-        rhythmCard.addView(sbSunDropMult);
-        panel.addView(rhythmCard);
-
-        // Card 3: Level start parameters
-        LinearLayout levelCard = makeCard("关卡开局与波次参数（新开/重开关卡生效）");
-        levelCard.addView(makeLabel("初始阳光（留空或填 -1 使用原版默认，范围 0~9990）："));
-        etInitialSun = makeNumberInput("原版默认 (-1)", true);
-        levelCard.addView(etInitialSun);
-
-        LinearLayout sunPresets = new LinearLayout(context);
-        sunPresets.setOrientation(LinearLayout.HORIZONTAL);
-        int[] quickSuns = {-1, 150, 500, 2000, 9990};
-        String[] quickLabels = {"原版", "150", "500", "2000", "9990"};
-        for (int i = 0; i < quickSuns.length; i++) {
-            final int val = quickSuns[i];
-            Button b = makeSmallChip(quickLabels[i]);
-            b.setOnClickListener(v -> {
-                etInitialSun.setText(val < 0 ? "" : String.valueOf(val));
-                putSafe("initialSun", val);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(2), dp(4), dp(2), dp(6));
-            sunPresets.addView(b, lp);
-        }
-        levelCard.addView(sunPresets);
-
-        levelCard.addView(makeLabel("卡槽数量覆盖："));
-        String[] slotItems = {"跟随原版存档", "6 卡槽", "7 卡槽", "8 卡槽", "9 卡槽", "10 卡槽"};
-        spSeedSlots = makeSpinner(slotItems);
-        spSeedSlots.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                if (!suppressListeners) putSafe("seedSlotsOverride", pos == 0 ? 0 : (pos + 5));
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        levelCard.addView(spSeedSlots);
-
-        tvWaveDensity = makeLabel("");
-        sbWaveDensity = makeSeekBar(37, p -> {
-            double val = 0.3 + p * 0.1;
-            tvWaveDensity.setText(String.format(Locale.US, "刷怪密度倍率：%.1fx", val));
-            if (!suppressListeners) putSafe("waveDensityMult", val);
-        });
-        levelCard.addView(tvWaveDensity);
-        levelCard.addView(sbWaveDensity);
-
-        tvWaveCount = makeLabel("");
-        sbWaveCount = makeSeekBar(15, p -> {
-            double val = 0.5 + p * 0.1;
-            tvWaveCount.setText(String.format(Locale.US, "关卡总波数倍率：%.1fx", val));
-            if (!suppressListeners) putSafe("waveCountMult", val);
-        });
-        levelCard.addView(tvWaveCount);
-        levelCard.addView(sbWaveCount);
-        panel.addView(levelCard);
-
-        return panel;
-    }
-
-    private LinearLayout buildPlantTab() {
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout globalCard = makeCard("全局植物数值倍率");
-        tvPlantCost = makeLabel("");
-        sbPlantCost = makeSeekBar(30, p -> {
-            double val = p * 0.1;
-            tvPlantCost.setText(String.format(Locale.US, "全局阳光花费倍率：%.1fx", val));
-            if (!suppressListeners) putSafe("plantCostMult", val);
-        });
-        globalCard.addView(tvPlantCost);
-        globalCard.addView(sbPlantCost);
-
-        tvPlantHp = makeLabel("");
-        sbPlantHp = makeSeekBar(49, p -> {
-            double val = 0.2 + p * 0.2;
-            tvPlantHp.setText(String.format(Locale.US, "全局植物生命倍率：%.1fx（新种植生效）", val));
-            if (!suppressListeners) putSafe("plantHpMult", val);
-        });
-        globalCard.addView(tvPlantHp);
-        globalCard.addView(sbPlantHp);
-
-        tvPlantDmg = makeLabel("");
-        sbPlantDmg = makeSeekBar(49, p -> {
-            double val = 0.2 + p * 0.2;
-            tvPlantDmg.setText(String.format(Locale.US, "全局植物攻击伤害倍率：%.1fx（实时生效）", val));
-            if (!suppressListeners) putSafe("plantDamageMult", val);
-        });
-        globalCard.addView(tvPlantDmg);
-        globalCard.addView(sbPlantDmg);
-
-        tvPlantRate = makeLabel("");
-        sbPlantRate = makeSeekBar(24, p -> {
-            double val = 0.2 + p * 0.2;
-            tvPlantRate.setText(String.format(Locale.US, "全局植物射速倍率：%.1fx（实时生效，越大越快）", val));
-            if (!suppressListeners) putSafe("plantFireRateMult", val);
-        });
-        globalCard.addView(tvPlantRate);
-        globalCard.addView(sbPlantRate);
-        panel.addView(globalCard);
-
-        // Per-plant override card
-        LinearLayout unitCard = makeCard("单个植物独立数值覆盖（优先级高于全局倍率）");
-        spPlantUnit = makeSpinner(buildPlantSpinnerItems());
-        spPlantUnit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                loadSelectedPlantFields(pos);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        unitCard.addView(spPlantUnit);
-
-        tvPlantRef = makeSubText("");
-        tvPlantRef.setPadding(0, dp(4), 0, dp(6));
-        unitCard.addView(tvPlantRef);
-
-        etPlantCost = addLabeledField(unitCard, "阳光花费（留空跟随全局）", false);
-        etPlantCooldown = addLabeledField(unitCard, "冷却时间 / 秒（如 5.0，留空跟随全局）", true);
-        etPlantHp = addLabeledField(unitCard, "最大生命值（如 600，留空跟随全局）", false);
-        etPlantDmgMult = addLabeledField(unitCard, "攻击伤害倍率（如 2.5，留空跟随全局）", true);
-        etPlantRateMult = addLabeledField(unitCard, "攻速倍率（如 2.0，留空跟随全局）", true);
-
-        LinearLayout btnRow = new LinearLayout(context);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button btnApplyPlant = makeActionButton("应用该植物修改", COLOR_ACCENT_DARK);
-        btnApplyPlant.setOnClickListener(v -> {
-            applyCurrentPlantOverride();
-            refreshPlantSpinnerLabels();
-            updateOverrideSummaries();
-            Toast.makeText(context, "已记录该植物数值覆盖（点底部“保存并生效”写入游戏）", Toast.LENGTH_SHORT).show();
-        });
-        Button btnClearPlant = makeActionButton("清除该植物覆盖", 0xFF546E7A);
-        btnClearPlant.setOnClickListener(v -> {
-            int idx = spPlantUnit.getSelectedItemPosition();
-            JSONObject plants = config.optJSONObject("plants");
-            if (plants != null) plants.remove(String.valueOf(idx));
-            loadSelectedPlantFields(idx);
-            refreshPlantSpinnerLabels();
-            updateOverrideSummaries();
-            Toast.makeText(context, "已恢复该植物为全局默认", Toast.LENGTH_SHORT).show();
-        });
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp1.setMargins(0, dp(6), dp(4), 0);
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp2.setMargins(dp(4), dp(6), 0, 0);
-        btnRow.addView(btnApplyPlant, lp1);
-        btnRow.addView(btnClearPlant, lp2);
-        unitCard.addView(btnRow);
-
-        tvPlantOverrideSummary = makeSubText("");
-        tvPlantOverrideSummary.setPadding(0, dp(8), 0, 0);
-        unitCard.addView(tvPlantOverrideSummary);
-        panel.addView(unitCard);
-
-        return panel;
-    }
-
-    private LinearLayout buildZombieTab() {
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout globalCard = makeCard("全局僵尸数值倍率");
-        tvZombieHp = makeLabel("");
-        sbZombieHp = makeSeekBar(49, p -> {
-            double val = 0.2 + p * 0.2;
-            tvZombieHp.setText(String.format(Locale.US, "全局僵尸生命/防具倍率：%.1fx（新出场生效）", val));
-            if (!suppressListeners) putSafe("zombieHpMult", val);
-        });
-        globalCard.addView(tvZombieHp);
-        globalCard.addView(sbZombieHp);
-
-        tvZombieSpeed = makeLabel("");
-        sbZombieSpeed = makeSeekBar(19, p -> {
-            double val = 0.2 + p * 0.2;
-            tvZombieSpeed.setText(String.format(Locale.US, "全局僵尸移速倍率：%.1fx（新出场生效）", val));
-            if (!suppressListeners) putSafe("zombieSpeedMult", val);
-        });
-        globalCard.addView(tvZombieSpeed);
-        globalCard.addView(sbZombieSpeed);
-
-        tvZombieDmg = makeLabel("");
-        sbZombieDmg = makeSeekBar(49, p -> {
-            double val = 0.2 + p * 0.2;
-            tvZombieDmg.setText(String.format(Locale.US, "全局僵尸啃咬伤害倍率：%.1fx（实时生效）", val));
-            if (!suppressListeners) putSafe("zombieDamageMult", val);
-        });
-        globalCard.addView(tvZombieDmg);
-        globalCard.addView(sbZombieDmg);
-        panel.addView(globalCard);
-
-        // Per-zombie override card
-        LinearLayout unitCard = makeCard("单个僵尸独立数值覆盖（优先级高于全局倍率）");
-        spZombieUnit = makeSpinner(buildZombieSpinnerItems());
-        spZombieUnit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                loadSelectedZombieFields(pos);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        unitCard.addView(spZombieUnit);
-
-        tvZombieRef = makeSubText("");
-        tvZombieRef.setPadding(0, dp(4), 0, dp(6));
-        unitCard.addView(tvZombieRef);
-
-        etZombieBodyHp = addLabeledField(unitCard, "本体生命值（如 500，留空跟随全局）", false);
-        etZombieHpMult = addLabeledField(unitCard, "生命/防具倍率（如 2.0，留空跟随全局）", true);
-        etZombieSpeedMult = addLabeledField(unitCard, "移动速度倍率（如 1.5，留空跟随全局）", true);
-        etZombieDmgMult = addLabeledField(unitCard, "啃咬伤害倍率（如 3.0，留空跟随全局）", true);
-
-        LinearLayout btnRow = new LinearLayout(context);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button btnApplyZombie = makeActionButton("应用该僵尸修改", COLOR_ACCENT_DARK);
-        btnApplyZombie.setOnClickListener(v -> {
-            applyCurrentZombieOverride();
-            refreshZombieSpinnerLabels();
-            updateOverrideSummaries();
-            Toast.makeText(context, "已记录该僵尸数值覆盖（点底部“保存并生效”写入游戏）", Toast.LENGTH_SHORT).show();
-        });
-        Button btnClearZombie = makeActionButton("清除该僵尸覆盖", 0xFF546E7A);
-        btnClearZombie.setOnClickListener(v -> {
-            int idx = spZombieUnit.getSelectedItemPosition();
-            JSONObject zombies = config.optJSONObject("zombies");
-            if (zombies != null) zombies.remove(String.valueOf(idx));
-            loadSelectedZombieFields(idx);
-            refreshZombieSpinnerLabels();
-            updateOverrideSummaries();
-            Toast.makeText(context, "已恢复该僵尸为全局默认", Toast.LENGTH_SHORT).show();
-        });
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp1.setMargins(0, dp(6), dp(4), 0);
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp2.setMargins(dp(4), dp(6), 0, 0);
-        btnRow.addView(btnApplyZombie, lp1);
-        btnRow.addView(btnClearZombie, lp2);
-        unitCard.addView(btnRow);
-
-        tvZombieOverrideSummary = makeSubText("");
-        tvZombieOverrideSummary.setPadding(0, dp(8), 0, 0);
-        unitCard.addView(tvZombieOverrideSummary);
-        panel.addView(unitCard);
-
-        return panel;
-    }
-
-    private LinearLayout buildPresetTab() {
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout presetCard = makeCard("一键玩法预设（套用后可去其他页微调，最后点保存生效）");
-        String[] presetLabels = {
-            "0. 纯净原版默认（关闭全部自定义）",
-            "1. 休闲爽玩（500阳光 + 1.5x倍速 + 自动收集 + 半CD + 1.5x伤害）",
-            "2. 随机盲盒狂欢（种植随机变身 + 自动收集 + 9卡槽）",
-            "3. 狂暴极速 2x（双倍阳光 + 1.8x攻速 + 1.5x尸潮）",
-            "4. 极限尸潮地狱（2x刷怪 + 1.5x波数 + 僵尸全面加强）"
-        };
-        for (int i = 0; i < presetLabels.length; i++) {
-            final int pid = i;
-            Button btn = makeActionButton(presetLabels[i], i == 0 ? 0xFF455A64 : COLOR_ACCENT_DARK);
+        ScrollView navScroll = new ScrollView(context);
+        LinearLayout navCol = new LinearLayout(context);
+        navCol.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            Button btn = new Button(context);
+            btn.setText(TAB_ICONS[i] + " " + TAB_NAMES[i]);
+            btn.setAllCaps(false);
             btn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            btn.setPadding(dp(12), dp(8), dp(12), dp(8));
-            btn.setOnClickListener(v -> {
-                config = CustomConfigCatalog.buildPreset(pid);
-                bindConfigToViews();
-                Toast.makeText(context, "已加载预设，点击底部“保存并生效”即可应用", Toast.LENGTH_SHORT).show();
-            });
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            btn.setPadding(dp(10), dp(10), dp(8), dp(10));
+            btn.setMinHeight(0);
+            btn.setMinimumHeight(0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(4);
-            presetCard.addView(btn, lp);
+            lp.setMargins(0, 0, 0, dp(6));
+            btn.setOnClickListener(v -> switchTab(idx));
+            tabButtons[i] = btn;
+            navCol.addView(btn, lp);
+        }
+        navScroll.addView(navCol);
+        rail.addView(navScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView tip = new TextView(context);
+        tip.setText(isInGame ? "● 局内实时生效" : "● 预配置模式");
+        tip.setTextColor(COLOR_MUTED);
+        tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        tip.setGravity(Gravity.CENTER);
+        tip.setPadding(0, dp(6), 0, 0);
+        rail.addView(tip);
+        return rail;
+    }
+
+    private View buildPortraitTopBar() {
+        LinearLayout top = new LinearLayout(context);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(12), dp(10), dp(12), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(COLOR_SIDEBAR);
+        float r = dp(16);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        top.setBackground(bg);
+
+        LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView brand = new TextView(context);
+        brand.setText("🌿 PvZ 自定义工坊 v3.1");
+        brand.setTextColor(COLOR_TEXT);
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        brand.setTypeface(null, Typeface.BOLD);
+        titleRow.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button closeX = makePillButton("✕", 0xFF1F3527, COLOR_SUBTEXT, 13);
+        closeX.setOnClickListener(v -> dialog.dismiss());
+        titleRow.addView(closeX);
+        top.addView(titleRow);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(context);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = new LinearLayout(context);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setPadding(0, dp(8), 0, dp(2));
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            Button btn = new Button(context);
+            btn.setText(TAB_ICONS[i] + " " + TAB_NAMES[i]);
+            btn.setAllCaps(false);
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            btn.setPadding(dp(11), dp(6), dp(11), dp(6));
+            btn.setMinHeight(0);
+            btn.setMinimumHeight(0);
+            btn.setMinWidth(0);
+            btn.setMinimumWidth(0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, dp(6), 0);
+            btn.setOnClickListener(v -> switchTab(idx));
+            tabButtons[i] = btn;
+            strip.addView(btn, lp);
+        }
+        hsv.addView(strip);
+        top.addView(hsv);
+        return top;
+    }
+
+    private View buildRightContentColumn() {
+        LinearLayout col = new LinearLayout(context);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        // Slim Header Row
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(2), 0, dp(2), dp(8));
+
+        tvHeaderTitle = new TextView(context);
+        tvHeaderTitle.setTextColor(COLOR_TEXT);
+        tvHeaderTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, isLandscape ? 15 : 13.5f);
+        tvHeaderTitle.setTypeface(null, Typeface.BOLD);
+        header.addView(tvHeaderTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        tvHeaderBadge = new TextView(context);
+        tvHeaderBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tvHeaderBadge.setTypeface(null, Typeface.BOLD);
+        tvHeaderBadge.setPadding(dp(9), dp(3), dp(9), dp(3));
+        header.addView(tvHeaderBadge);
+
+        if (isLandscape) {
+            Button closeBtn = makePillButton("✕", 0xFF1B3023, COLOR_SUBTEXT, 12);
+            closeBtn.setOnClickListener(v -> dialog.dismiss());
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.setMargins(dp(8), 0, 0, 0);
+            header.addView(closeBtn, clp);
+        }
+        col.addView(header);
+
+        // Main Content Scroll Area
+        mainScrollView = new ScrollView(context);
+        mainScrollView.setFillViewport(true);
+        LinearLayout panelHost = new LinearLayout(context);
+        panelHost.setOrientation(LinearLayout.VERTICAL);
+
+        tabPanels[0] = buildTab0Core();
+        tabPanels[1] = buildTab1Level();
+        tabPanels[2] = buildTab2Plants();
+        tabPanels[3] = buildTab3Zombies();
+        tabPanels[4] = buildTab4PresetsTools();
+
+        for (LinearLayout panel : tabPanels) {
+            panelHost.addView(panel, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        mainScrollView.addView(panelHost);
+        col.addView(mainScrollView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Sticky Footer Bar
+        LinearLayout footer = new LinearLayout(context);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(0, dp(8), 0, 0);
+
+        Button btnReset = makeActionButton("↺ 恢复默认", 0xFF28201E, 0xFFFFAB91);
+        btnReset.setOnClickListener(v -> {
+            config = CustomConfigBridge.createDefaultConfig();
+            bindConfigToViews();
+            Toast.makeText(context, "已恢复默认参数（点击「保存并生效」应用）", Toast.LENGTH_SHORT).show();
+        });
+        footer.addView(btnReset, new LinearLayout.LayoutParams(0, dp(40), 0.9f));
+
+        Button btnCancel = makeActionButton("取消", 0xFF1A2D22, COLOR_SUBTEXT);
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(0, dp(40), 0.8f);
+        cancelLp.setMargins(dp(8), 0, dp(8), 0);
+        footer.addView(btnCancel, cancelLp);
+
+        Button btnSave = makeActionButton("✓ 保存并生效", COLOR_ACCENT_DARK, Color.WHITE);
+        btnSave.setTypeface(null, Typeface.BOLD);
+        btnSave.setBackground(makeRoundRect(COLOR_ACCENT_DARK, COLOR_ACCENT, 10, 1.2f));
+        btnSave.setOnClickListener(v -> {
+            collectViewsIntoConfig();
+            boolean ok = CustomConfigBridge.saveAndApply(context, config, isInGame);
+            Toast.makeText(context, ok
+                    ? (isInGame ? "✓ 已保存并即时生效！" : "✓ 配置已保存，进入游戏自动生效")
+                    : "配置写入失败，请检查存储权限", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+        footer.addView(btnSave, new LinearLayout.LayoutParams(0, dp(40), 1.4f));
+
+        col.addView(footer);
+        return col;
+    }
+
+    // ==================== TAB 0: CORE & DISPLAY ====================
+
+    private LinearLayout buildTab0Core() {
+        LinearLayout panel = makePanel();
+
+        // Card 1: Master & Display
+        LinearLayout c1 = makeCard("核心开关与屏幕显示", "全屏模式随时切换，无需重启游戏", COLOR_ACCENT);
+        swEnabled = addSwitchRow(c1, "启用自定义玩法与数值引擎",
+                "关闭后所有数值自动回归原版（全屏铺满仍独立保持生效）");
+        swEnabled.setOnCheckedChangeListener((b, checked) -> updateHeaderBadge());
+        swStretchFullscreen = addSwitchRow(c1, "全屏铺满显示（去除手机左右黑边）",
+                "开启后画面自适应铺满整个手机屏幕含挖孔区；关闭则恢复原版 4:3");
+        panel.addView(c1);
+
+        // Card 2: Gameplay Mode
+        LinearLayout c2 = makeCard("特殊玩法模式", "内置 5 种玩法预设引擎，可与自定义数值自由叠加", COLOR_CYAN);
+        spMode = addSpinnerRow(c2, "当前玩法模式", CustomConfigCatalog.GAMEPLAY_MODE_NAMES);
+        tvModeDesc = makeNoteText("");
+        c2.addView(tvModeDesc);
+        spMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos >= 0 && pos < CustomConfigCatalog.GAMEPLAY_MODE_DESCS.length) {
+                    tvModeDesc.setText(CustomConfigCatalog.GAMEPLAY_MODE_DESCS[pos]);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+        panel.addView(c2);
+
+        // Card 3: Rhythm & Convenience
+        LinearLayout c3 = makeCard("对局节奏与便捷功能", "调节全局倍速、自动收集与卡牌冷却", COLOR_AMBER);
+        ncGameSpeed = addNumberControl(c3, "游戏全局倍速", "范围 0.5x ~ 5.0x（实时生效）",
+                false, false, 0.5, 5.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "1.5x", "2x", "3x", "4x", "5x"},
+                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0", "4.0", "5.0"}, null);
+        swAutoCollect = addSwitchRow(c3, "自动收集阳光与金币", "掉落的阳光、银币、金币与钻石自动飞入账");
+        swNoCooldown = addSwitchRow(c3, "卡牌零冷却（无 CD 连续种植）", "所有植物卡槽种下后瞬间就绪");
+        ncCooldownMult = addNumberControl(c3, "全局卡牌冷却倍率", "范围 0.05x ~ 3.0x（越小冷却越快）",
+                false, false, 0.05, 3.0, 0.1, "x",
+                new String[]{"0.1x", "0.3x", "0.5x", "1x", "1.5x", "2x"},
+                new String[]{"0.1", "0.3", "0.5", "1.0", "1.5", "2.0"}, null);
+        panel.addView(c3);
+
+        return panel;
+    }
+
+    // ==================== TAB 1: DETAILED CUSTOM LEVEL ====================
+
+    private LinearLayout buildTab1Level() {
+        LinearLayout panel = makePanel();
+
+        // Card 1: Sun & Economy
+        LinearLayout c1 = makeCard("☀️ 阳光经济与卡槽配置", "自由掌控开局阳光、阳光上限、天降频率与卡槽数", COLOR_AMBER);
+        ncInitialSun = addNumberControl(c1, "开局初始阳光", "-1 = 跟随原版关卡，或填 0 ~ 99990（新开关卡生效）",
+                true, false, -1, 99990, 100, "",
+                new String[]{"原版(-1)", "200", "500", "1000", "2500", "9990"},
+                new String[]{"-1", "200", "500", "1000", "2500", "9990"}, null);
+        swUnlimitedSun = addSwitchRow(c1, "无限阳光（种植不扣阳光）",
+                "开启后任意植物均可直接种植且不消耗阳光，实时生效");
+        ncSunCap = addNumberControl(c1, "阳光存储上限", "原版上限 9990，最高可扩至 99990",
+                true, false, 9990, 99990, 10000, "",
+                new String[]{"9990", "25000", "50000", "99990"},
+                new String[]{"9990", "25000", "50000", "99990"}, null);
+        ncSunValuePct = addNumberControl(c1, "单颗阳光收益比例", "范围 50% ~ 1000%（200% = 每颗大阳光 50）",
+                true, false, 50, 1000, 50, "%",
+                new String[]{"50%", "100%", "150%", "200%", "400%", "1000%"},
+                new String[]{"50", "100", "150", "200", "400", "1000"}, null);
+        ncSunDropMult = addNumberControl(c1, "天降阳光间隔倍率", "越小掉得越快（0.2x = 5倍天降频率）",
+                false, false, 0.1, 3.0, 0.1, "x",
+                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
+                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
+        spSeedSlots = addSpinnerRow(c1, "卡槽数量覆写",
+                new String[]{"遵循原版进度", "6 槽", "7 槽", "8 槽", "9 槽", "10 槽"});
+        panel.addView(c1);
+
+        // Card 2: Waves & Zombie Pool
+        LinearLayout c2 = makeCard("🌊 波次编排与出怪池定制", "支持指定精确波数、刷怪密度、首波延迟与出怪阵容（新开/重开生效）", COLOR_CYAN);
+        ncExactWaveCount = addNumberControl(c2, "指定精确总波数", "填 0 = 按下方倍率缩放；填 1~100 = 强制本关总波数",
+                true, false, 0, 100, 5, "波",
+                new String[]{"按倍率(0)", "5波", "10波", "20波", "40波", "100波"},
+                new String[]{"0", "5", "10", "20", "40", "100"}, null);
+        ncWaveCountMult = addNumberControl(c2, "波数缩放倍率", "当精确波数为 0 时生效（0.2x ~ 5.0x）",
+                false, false, 0.2, 5.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "1.5x", "2x", "3x"},
+                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0"}, null);
+        ncWaveDensityMult = addNumberControl(c2, "每波僵尸密度倍率", "范围 0.2x ~ 10.0x（大幅提升单波僵尸点数）",
+                false, false, 0.2, 10.0, 0.5, "x",
+                new String[]{"0.5x", "1x", "2x", "3x", "5x", "10x"},
+                new String[]{"0.5", "1.0", "2.0", "3.0", "5.0", "10.0"}, null);
+        ncFirstWaveDelay = addNumberControl(c2, "首波来袭延迟倍率", "0.1x = 开局几乎立刻来怪；2.0x = 双倍发育时间",
+                false, false, 0.1, 3.0, 0.2, "x",
+                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
+                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
+        ncWaveIntervalMult = addNumberControl(c2, "波次间隔时间倍率", "0.2x = 连续高压刷波；2.0x = 更长喘息间隔",
+                false, false, 0.1, 3.0, 0.2, "x",
+                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
+                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
+
+        spZombiePool = addSpinnerRow(c2, "关卡出怪池模式", CustomConfigCatalog.ZOMBIE_POOL_NAMES);
+        tvZombiePoolDesc = makeNoteText("");
+        c2.addView(tvZombiePoolDesc);
+        spZombiePool.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos >= 0 && pos < CustomConfigCatalog.ZOMBIE_POOL_DESCS.length) {
+                    tvZombiePoolDesc.setText(CustomConfigCatalog.ZOMBIE_POOL_DESCS[pos]);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+        panel.addView(c2);
+
+        // Card 3: Terrain & Battlefield Rules
+        LinearLayout c3 = makeCard("🧱 地形机制与防线规则", "突破场地限制、迷雾、墓碑与小推车机制", COLOR_ACCENT);
+        swFreePlantAnywhere = addSwitchRow(c3, "无视地形自由种植",
+                "跳过水池需睡莲、屋顶需花盆、墓碑/弹坑/冰道/未铺草地限制，且可直接种大部分紫卡升级植物");
+        swDisableFog = addSwitchRow(c3, "迷雾关卡永久去雾（实时生效）",
+                "彻底清除黑夜泳池迷雾，全场视野清晰无遮挡");
+        swDisableGraves = addSwitchRow(c3, "禁止生成墓碑（新开关卡生效）",
+                "黑夜与墓碑关卡开局不再刷出墓碑");
+        swInfiniteMowers = addSwitchRow(c3, "无限小推车（全行配车 + 触发后自动补车）",
+                "每行都有推车保护，触发压过僵尸后立即滚入一辆全新小推车");
+        panel.addView(c3);
+
+        return panel;
+    }
+
+    // ==================== TAB 2: PLANTS (BASE + DYNAMIC SCALING + SPECIAL) ====================
+
+    private LinearLayout buildTab2Plants() {
+        LinearLayout panel = makePanel();
+
+        // Scope Segmented Switcher: Global vs Per-Plant
+        LinearLayout scopeBar = new LinearLayout(context);
+        scopeBar.setOrientation(LinearLayout.HORIZONTAL);
+        scopeBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        scopeBar.setBackground(makeRoundRect(COLOR_SIDEBAR, COLOR_BORDER, 12, 1f));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sblp.setMargins(0, 0, 0, dp(10));
+        scopeBar.setLayoutParams(sblp);
+
+        btnScopeGlobal = makePillButton("🌍 全局规则（所有植物生效）", COLOR_ACCENT_DARK, Color.WHITE, 12.5f);
+        btnScopePerPlant = makePillButton("🎯 单体精调（49种独立配置）", Color.TRANSPARENT, COLOR_SUBTEXT, 12.5f);
+        btnScopeGlobal.setOnClickListener(v -> setPlantScope(false));
+        btnScopePerPlant.setOnClickListener(v -> setPlantScope(true));
+        scopeBar.addView(btnScopeGlobal, new LinearLayout.LayoutParams(0, dp(36), 1f));
+        scopeBar.addView(btnScopePerPlant, new LinearLayout.LayoutParams(0, dp(36), 1f));
+        panel.addView(scopeBar);
+
+        // ---- Container A: Global Plant Settings ----
+        plantGlobalContainer = new LinearLayout(context);
+        plantGlobalContainer.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout gBase = makeCard("⚙️ 全局基础数值（已解除攻速/伤害上限与卡弹限制）",
+                "任意攻速均可流畅发射，不再出现高攻速吞弹或卡死", COLOR_ACCENT);
+        ncGlobalPlantRate = addNumberControl(gBase, "全局基础攻速倍率", "范围 0.1x ~ 100.0x（突破原版上限，平滑支持超高速连射）",
+                false, false, 0.1, 100.0, 1.0, "x",
+                new String[]{"1x", "2x", "5x", "10x", "25x", "50x", "100x"},
+                new String[]{"1.0", "2.0", "5.0", "10.0", "25.0", "50.0", "100.0"},
+                this::updateGlobalPreview);
+        ncGlobalPlantDmg = addNumberControl(gBase, "全局基础伤害倍率", "范围 0.1x ~ 100.0x",
+                false, false, 0.1, 100.0, 1.0, "x",
+                new String[]{"0.5x", "1x", "2x", "5x", "10x", "50x", "100x"},
+                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0", "50.0", "100.0"},
+                this::updateGlobalPreview);
+        ncGlobalPlantHp = addNumberControl(gBase, "全局生命值倍率", "范围 0.1x ~ 100.0x（新种植物生效）",
+                false, false, 0.1, 100.0, 1.0, "x",
+                new String[]{"1x", "2x", "5x", "10x", "50x"},
+                new String[]{"1.0", "2.0", "5.0", "10.0", "50.0"}, null);
+        ncGlobalPlantCost = addNumberControl(gBase, "全局阳光花费倍率", "0 = 全部免费，最高 5.0x",
+                false, false, 0.0, 5.0, 0.25, "x",
+                new String[]{"免费(0)", "0.5x", "1x", "1.5x", "2x"},
+                new String[]{"0.0", "0.5", "1.0", "1.5", "2.0"}, null);
+        plantGlobalContainer.addView(gBase);
+
+        LinearLayout gDyn = makeCard("🔥 每次发射动态成长（越射越快 / 越射越痛）",
+                "单株植物每发射一次，攻速与伤害按倍率/增量持续叠加！", COLOR_AMBER);
+        ncGlobalRateScale = addNumberControl(gDyn, "每次发射·攻速乘倍 (×N)",
+                "填 2.0 = 每发射 1 次攻速翻倍（1x → 2x → 4x → 8x...）",
+                false, false, 1.0, 5.0, 0.1, "x",
+                new String[]{"关闭(1.0)", "×1.1", "×1.25", "×1.5", "×2.0", "×3.0"},
+                new String[]{"1.0", "1.1", "1.25", "1.5", "2.0", "3.0"},
+                this::updateGlobalPreview);
+        ncGlobalRateAdd = addNumberControl(gDyn, "每次发射·攻速线性增量 (+N)",
+                "填 0.5 = 每发射 1 次额外增加 +0.5 倍攻速",
+                false, false, 0.0, 50.0, 0.5, "x",
+                new String[]{"0", "+0.2", "+0.5", "+1.0", "+2.0", "+5.0"},
+                new String[]{"0.0", "0.2", "0.5", "1.0", "2.0", "5.0"},
+                this::updateGlobalPreview);
+        ncGlobalMaxRate = addNumberControl(gDyn, "动态攻速成长上限",
+                "保护帧率同时允许最高 500x 极速弹幕",
+                false, false, 1.0, 500.0, 10.0, "x",
+                new String[]{"10x", "50x", "100x", "250x", "500x"},
+                new String[]{"10.0", "50.0", "100.0", "250.0", "500.0"},
+                this::updateGlobalPreview);
+        ncGlobalDmgScale = addNumberControl(gDyn, "每次发射·伤害乘倍 (×N)",
+                "填 1.5 = 每发射 1 次伤害 ×1.5 倍指数暴涨",
+                false, false, 1.0, 5.0, 0.1, "x",
+                new String[]{"关闭(1.0)", "×1.1", "×1.25", "×1.5", "×2.0", "×3.0"},
+                new String[]{"1.0", "1.1", "1.25", "1.5", "2.0", "3.0"},
+                this::updateGlobalPreview);
+        ncGlobalDmgAdd = addNumberControl(gDyn, "每次发射·伤害线性增量 (+N)",
+                "填 0.5 = 每发射 1 次伤害倍率 +0.5x",
+                false, false, 0.0, 500.0, 0.5, "x",
+                new String[]{"0", "+0.2", "+0.5", "+1.0", "+5.0", "+10.0"},
+                new String[]{"0.0", "0.2", "0.5", "1.0", "5.0", "10.0"},
+                this::updateGlobalPreview);
+        ncGlobalMaxDmg = addNumberControl(gDyn, "动态伤害成长上限",
+                "最高支持 1000x 伤害叠层上限",
+                false, false, 1.0, 1000.0, 50.0, "x",
+                new String[]{"50x", "100x", "500x", "1000x"},
+                new String[]{"50.0", "100.0", "500.0", "1000.0"},
+                this::updateGlobalPreview);
+        tvGlobalPreview = makePreviewBanner();
+        gDyn.addView(tvGlobalPreview);
+        plantGlobalContainer.addView(gDyn);
+
+        LinearLayout gCombat = makeCard("💥 弹幕、穿透、暴击与特种特效",
+                "赋予所有植物多发连射、穿透尸潮、暴击、范围溅射与异常状态", COLOR_CYAN);
+        ncGlobalMultishot = addNumberControl(gCombat, "单次连发子弹数",
+                "每次开火同时射出 1 ~ 10 发子弹（玉米炮最多 3 发）",
+                true, false, 1, 10, 1, "发",
+                new String[]{"1发", "2发", "3发", "5发", "8发", "10发"},
+                new String[]{"1", "2", "3", "5", "8", "10"}, null);
+        ncGlobalPierce = addNumberControl(gCombat, "子弹穿透次数",
+                "0 = 原版不穿透；1~98 = 穿透 N 只僵尸；99 = 无限穿透整行",
+                true, false, 0, 99, 1, "次",
+                new String[]{"不穿透(0)", "穿1只", "穿3只", "穿5只", "无限(99)"},
+                new String[]{"0", "1", "3", "5", "99"}, null);
+        ncGlobalCritChance = addNumberControl(gCombat, "暴击概率",
+                "0% ~ 100% 触发暴击伤害倍率",
+                true, false, 0, 100, 10, "%",
+                new String[]{"0%", "20%", "35%", "50%", "100%"},
+                new String[]{"0", "20", "35", "50", "100"}, null);
+        ncGlobalCritMult = addNumberControl(gCombat, "暴击伤害倍率",
+                "范围 1.5x ~ 20.0x",
+                false, false, 1.5, 20.0, 0.5, "x",
+                new String[]{"2x", "3x", "5x", "10x"},
+                new String[]{"2.0", "3.0", "5.0", "10.0"}, null);
+        ncGlobalSplashRad = addNumberControl(gCombat, "额外溅射范围 (px)",
+                "0 = 关闭；60+ 即可溅射到相邻行僵尸",
+                true, false, 0, 200, 20, "px",
+                new String[]{"关闭(0)", "40px", "80px", "120px", "200px"},
+                new String[]{"0", "40", "80", "120", "200"}, null);
+        ncGlobalSplashPct = addNumberControl(gCombat, "额外溅射伤害比例",
+                "范围 0% ~ 100%（占主弹伤害百分比）",
+                true, false, 0, 100, 10, "%",
+                new String[]{"30%", "50%", "75%", "100%"},
+                new String[]{"30", "50", "75", "100"}, null);
+        spGlobalBonusEffect = addSpinnerRow(gCombat, "子弹附加特种特效", CustomConfigCatalog.BONUS_EFFECT_NAMES);
+        plantGlobalContainer.addView(gCombat);
+
+        LinearLayout gSurv = makeCard("🛡️ 植物生存自愈与阵亡亡语",
+                "强化防线续航与高能反制", COLOR_ACCENT);
+        ncGlobalRegen = addNumberControl(gSurv, "每秒自动回血",
+                "0 = 关闭；最高每秒回复 5000 点生命",
+                true, false, 0, 5000, 50, "HP/s",
+                new String[]{"关闭(0)", "20", "100", "500", "2000"},
+                new String[]{"0", "20", "100", "500", "2000"}, null);
+        swGlobalExplode = addSwitchRow(gSurv, "阵亡 3×3 樱桃自爆",
+                "植物被僵尸啃死/压死时触发 3×3 范围高伤爆炸（铲子铲除不触发）");
+        plantGlobalContainer.addView(gSurv);
+
+        panel.addView(plantGlobalContainer);
+
+        // ---- Container B: Per-Plant Detailed Tuning ----
+        plantUnitContainer = new LinearLayout(context);
+        plantUnitContainer.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout uPick = makeCard("🎯 选择单体植物（49 种全支持 · 留空自动继承全局）",
+                "例如：单独把「豌豆射手」设为每发攻速 ×2、3连发、烈焰火球", COLOR_ACCENT);
+
+        etPlantSearch = makeSearchInput("🔍 搜索植物名称（如：豌豆 / 机枪 / 西瓜 / 香蒲...）");
+        etPlantSearch.addTextChangedListener(new SimpleTextWatcher(() -> refreshPlantSpinnerFilter(etPlantSearch.getText().toString())));
+        uPick.addView(etPlantSearch);
+
+        spPlantUnit = makeStyledSpinner();
+        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        splp.setMargins(0, dp(6), 0, dp(4));
+        uPick.addView(spPlantUnit, splp);
+
+        tvPlantRef = makeNoteText("");
+        tvPlantRef.setTextColor(COLOR_CYAN);
+        uPick.addView(tvPlantRef);
+
+        spPlantUnit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (suppressEvents || pos < 0 || pos >= filteredPlants.size()) return;
+                // Auto-stash previous plant edits before switching
+                saveCurrentPlantOverride(false);
+                selectedPlantId = filteredPlants.get(pos).id;
+                loadSelectedPlantToFields();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+        plantUnitContainer.addView(uPick);
+
+        LinearLayout uBase = makeCard("⚙️ 单体基础数值（留空 = 继承全局）", null, COLOR_ACCENT);
+        ncUnitPlantCost = addNumberControl(uBase, "指定阳光花费", "留空=继承，0~5000",
+                true, true, 0, 5000, 25, "",
+                new String[]{"继承", "0", "25", "50", "100", "200"},
+                new String[]{"", "0", "25", "50", "100", "200"}, null);
+        ncUnitPlantCd = addNumberControl(uBase, "指定冷却时间 (秒)", "留空=继承，0~300 秒",
+                false, true, 0.0, 300.0, 1.0, "s",
+                new String[]{"继承", "0s", "2s", "5s", "7.5s"},
+                new String[]{"", "0", "2", "5", "7.5"}, null);
+        ncUnitPlantHp = addNumberControl(uBase, "指定生命值", "留空=继承，10~999999",
+                true, true, 10, 999999, 500, "",
+                new String[]{"继承", "1000", "5000", "20000", "99999"},
+                new String[]{"", "1000", "5000", "20000", "99999"}, null);
+        ncUnitPlantRate = addNumberControl(uBase, "单体基础攻速倍率", "留空=继承全局，0.1x ~ 100x",
+                false, true, 0.1, 100.0, 1.0, "x",
+                new String[]{"继承", "2x", "5x", "10x", "30x", "100x"},
+                new String[]{"", "2.0", "5.0", "10.0", "30.0", "100.0"},
+                this::updateUnitPreview);
+        ncUnitPlantDmg = addNumberControl(uBase, "单体基础伤害倍率", "留空=继承全局，0.1x ~ 100x",
+                false, true, 0.1, 100.0, 1.0, "x",
+                new String[]{"继承", "2x", "5x", "10x", "50x"},
+                new String[]{"", "2.0", "5.0", "10.0", "50.0"},
+                this::updateUnitPreview);
+        plantUnitContainer.addView(uBase);
+
+        LinearLayout uDyn = makeCard("🔥 单体每次发射动态成长（留空 = 继承全局）",
+                "单株植物越射越快 / 越射越痛，实时下方预览曲线", COLOR_AMBER);
+        ncUnitRateScale = addNumberControl(uDyn, "每发攻速乘倍 (×N)", "1.0~5.0，例如填 2.0 = 每发射攻速翻倍",
+                false, true, 1.0, 5.0, 0.1, "x",
+                new String[]{"继承", "1.0(关)", "×1.2", "×1.5", "×2.0", "×3.0"},
+                new String[]{"", "1.0", "1.2", "1.5", "2.0", "3.0"},
+                this::updateUnitPreview);
+        ncUnitRateAdd = addNumberControl(uDyn, "每发攻速增量 (+N)", "0~50x",
+                false, true, 0.0, 50.0, 0.5, "x",
+                new String[]{"继承", "0", "+0.5", "+1.0", "+3.0"},
+                new String[]{"", "0.0", "0.5", "1.0", "3.0"},
+                this::updateUnitPreview);
+        ncUnitMaxRate = addNumberControl(uDyn, "动态攻速上限", "1~500x",
+                false, true, 1.0, 500.0, 20.0, "x",
+                new String[]{"继承", "30x", "100x", "250x", "500x"},
+                new String[]{"", "30.0", "100.0", "250.0", "500.0"},
+                this::updateUnitPreview);
+        ncUnitDmgScale = addNumberControl(uDyn, "每发伤害乘倍 (×N)", "1.0~5.0",
+                false, true, 1.0, 5.0, 0.1, "x",
+                new String[]{"继承", "1.0(关)", "×1.2", "×1.5", "×2.0"},
+                new String[]{"", "1.0", "1.2", "1.5", "2.0"},
+                this::updateUnitPreview);
+        ncUnitDmgAdd = addNumberControl(uDyn, "每发伤害增量 (+N)", "0~500x",
+                false, true, 0.0, 500.0, 0.5, "x",
+                new String[]{"继承", "0", "+0.5", "+2.0", "+10.0"},
+                new String[]{"", "0.0", "0.5", "2.0", "10.0"},
+                this::updateUnitPreview);
+        ncUnitMaxDmg = addNumberControl(uDyn, "动态伤害上限", "1~1000x",
+                false, true, 1.0, 1000.0, 50.0, "x",
+                new String[]{"继承", "100x", "500x", "1000x"},
+                new String[]{"", "100.0", "500.0", "1000.0"},
+                this::updateUnitPreview);
+        tvUnitPreview = makePreviewBanner();
+        uDyn.addView(tvUnitPreview);
+        plantUnitContainer.addView(uDyn);
+
+        LinearLayout uSpec = makeCard("💥 单体弹幕、暴击、特效与亡语（留空 = 继承全局）", null, COLOR_CYAN);
+        ncUnitMultishot = addNumberControl(uSpec, "单次连发子弹数", "1~10发",
+                true, true, 1, 10, 1, "发",
+                new String[]{"继承", "1发", "2发", "3发", "5发", "10发"},
+                new String[]{"", "1", "2", "3", "5", "10"}, null);
+        ncUnitPierce = addNumberControl(uSpec, "子弹穿透次数", "0=不穿，99=无限穿透",
+                true, true, 0, 99, 1, "次",
+                new String[]{"继承", "0", "2", "5", "无限(99)"},
+                new String[]{"", "0", "2", "5", "99"}, null);
+        ncUnitCritChance = addNumberControl(uSpec, "暴击概率 (%)", "0~100%",
+                true, true, 0, 100, 10, "%",
+                new String[]{"继承", "0%", "30%", "60%", "100%"},
+                new String[]{"", "0", "30", "60", "100"}, null);
+        ncUnitCritMult = addNumberControl(uSpec, "暴击伤害倍率", "1.5~20x",
+                false, true, 1.5, 20.0, 0.5, "x",
+                new String[]{"继承", "2x", "4x", "10x"},
+                new String[]{"", "2.0", "4.0", "10.0"}, null);
+        ncUnitSplashRad = addNumberControl(uSpec, "额外溅射范围 (px)", "0~200px",
+                true, true, 0, 200, 20, "px",
+                new String[]{"继承", "0", "60px", "120px"},
+                new String[]{"", "0", "60", "120"}, null);
+        ncUnitSplashPct = addNumberControl(uSpec, "溅射伤害比例 (%)", "0~100%",
+                true, true, 0, 100, 10, "%",
+                new String[]{"继承", "50%", "80%", "100%"},
+                new String[]{"", "50", "80", "100"}, null);
+        spUnitBonusEffect = addSpinnerRow(uSpec, "子弹附加特效", CustomConfigCatalog.BONUS_EFFECT_UNIT_NAMES);
+        ncUnitRegen = addNumberControl(uSpec, "每秒自动回血", "0~5000 HP/s",
+                true, true, 0, 5000, 50, "HP/s",
+                new String[]{"继承", "0", "50", "300", "1500"},
+                new String[]{"", "0", "50", "300", "1500"}, null);
+        spUnitExplode = addSpinnerRow(uSpec, "阵亡 3×3 自爆", new String[]{"继承全局设置", "关闭自爆", "开启 3×3 自爆"});
+
+        LinearLayout uBtnRow = new LinearLayout(context);
+        uBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        uBtnRow.setPadding(0, dp(8), 0, dp(4));
+        Button btnSavePlant = makeActionButton("✓ 保存当前植物", COLOR_ACCENT_DARK, Color.WHITE);
+        btnSavePlant.setOnClickListener(v -> saveCurrentPlantOverride(true));
+        Button btnClearPlant = makeActionButton("清除当前植物覆写", 0xFF332020, 0xFFFFAB91);
+        btnClearPlant.setOnClickListener(v -> clearCurrentPlantOverride());
+        uBtnRow.addView(btnSavePlant, new LinearLayout.LayoutParams(0, dp(38), 1.15f));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        clp.setMargins(dp(8), 0, 0, 0);
+        uBtnRow.addView(btnClearPlant, clp);
+        uSpec.addView(uBtnRow);
+
+        TextView summaryTitle = new TextView(context);
+        summaryTitle.setText("已独立配置的植物（点击快速跳转）：");
+        summaryTitle.setTextColor(COLOR_SUBTEXT);
+        summaryTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        summaryTitle.setPadding(0, dp(6), 0, dp(4));
+        uSpec.addView(summaryTitle);
+
+        tvPlantOverrideEmpty = makeNoteText("暂无单独覆写的植物，当前全部植物使用全局配置。");
+        uSpec.addView(tvPlantOverrideEmpty);
+
+        HorizontalScrollView chipScroll = new HorizontalScrollView(context);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        plantOverrideChipsBox = new LinearLayout(context);
+        plantOverrideChipsBox.setOrientation(LinearLayout.HORIZONTAL);
+        chipScroll.addView(plantOverrideChipsBox);
+        uSpec.addView(chipScroll);
+
+        plantUnitContainer.addView(uSpec);
+        panel.addView(plantUnitContainer);
+
+        refreshPlantSpinnerFilter("");
+        setPlantScope(false);
+        return panel;
+    }
+
+    // ==================== TAB 3: ZOMBIES ====================
+
+    private LinearLayout buildTab3Zombies() {
+        LinearLayout panel = makePanel();
+
+        LinearLayout cGlobal = makeCard("🧟 僵尸全局倍率", "调整全图鉴僵尸的生命（含防具）、移速与啃咬伤害", COLOR_AMBER);
+        ncZombieHp = addNumberControl(cGlobal, "全局僵尸生命倍率", "范围 0.1x ~ 50.0x（新刷出僵尸生效）",
+                false, false, 0.1, 50.0, 0.5, "x",
+                new String[]{"0.5x", "1x", "2x", "5x", "10x", "30x"},
+                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0", "30.0"}, null);
+        ncZombieSpeed = addNumberControl(cGlobal, "全局僵尸移速倍率", "范围 0.1x ~ 6.0x",
+                false, false, 0.1, 6.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "1.5x", "2x", "3x", "5x"},
+                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0", "5.0"}, null);
+        ncZombieDmg = addNumberControl(cGlobal, "全局啃咬伤害倍率", "范围 0.1x ~ 50.0x",
+                false, false, 0.1, 50.0, 0.5, "x",
+                new String[]{"0.5x", "1x", "2x", "5x", "10x"},
+                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0"}, null);
+        panel.addView(cGlobal);
+
+        LinearLayout cUnit = makeCard("🎯 单体僵尸精调（33 种全支持）", "可按名称搜索并单独调整任意僵尸（留空 = 继承全局）", COLOR_CYAN);
+        etZombieSearch = makeSearchInput("🔍 搜索僵尸名称（如：巨人 / 铁桶 / 橄榄球 / 冰车...）");
+        etZombieSearch.addTextChangedListener(new SimpleTextWatcher(() -> refreshZombieSpinnerFilter(etZombieSearch.getText().toString())));
+        cUnit.addView(etZombieSearch);
+
+        spZombieUnit = makeStyledSpinner();
+        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        splp.setMargins(0, dp(6), 0, dp(4));
+        cUnit.addView(spZombieUnit, splp);
+
+        tvZombieRef = makeNoteText("");
+        tvZombieRef.setTextColor(COLOR_CYAN);
+        cUnit.addView(tvZombieRef);
+
+        spZombieUnit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (suppressEvents || pos < 0 || pos >= filteredZombies.size()) return;
+                saveCurrentZombieOverride(false);
+                selectedZombieId = filteredZombies.get(pos).id;
+                loadSelectedZombieToFields();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+
+        ncUnitZombieBodyHp = addNumberControl(cUnit, "指定本体生命值", "10 ~ 999999（留空=继承全局）",
+                true, true, 10, 999999, 500, "",
+                new String[]{"继承", "500", "3000", "10000", "100000"},
+                new String[]{"", "500", "3000", "10000", "100000"}, null);
+        ncUnitZombieHpMult = addNumberControl(cUnit, "单体生命/防具倍率", "0.1x ~ 50.0x",
+                false, true, 0.1, 50.0, 0.5, "x",
+                new String[]{"继承", "0.5x", "2x", "5x", "20x"},
+                new String[]{"", "0.5", "2.0", "5.0", "20.0"}, null);
+        ncUnitZombieSpeedMult = addNumberControl(cUnit, "单体移速倍率", "0.1x ~ 6.0x",
+                false, true, 0.1, 6.0, 0.25, "x",
+                new String[]{"继承", "0.5x", "1.5x", "2.5x", "4x"},
+                new String[]{"", "0.5", "1.5", "2.5", "4.0"}, null);
+        ncUnitZombieDmgMult = addNumberControl(cUnit, "单体啃咬伤害倍率", "0.1x ~ 50.0x",
+                false, true, 0.1, 50.0, 0.5, "x",
+                new String[]{"继承", "0.5x", "2x", "5x", "10x"},
+                new String[]{"", "0.5", "2.0", "5.0", "10.0"}, null);
+
+        LinearLayout zBtnRow = new LinearLayout(context);
+        zBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        zBtnRow.setPadding(0, dp(8), 0, dp(4));
+        Button btnSaveZ = makeActionButton("✓ 保存当前僵尸", COLOR_ACCENT_DARK, Color.WHITE);
+        btnSaveZ.setOnClickListener(v -> saveCurrentZombieOverride(true));
+        Button btnClearZ = makeActionButton("清除当前僵尸覆写", 0xFF332020, 0xFFFFAB91);
+        btnClearZ.setOnClickListener(v -> clearCurrentZombieOverride());
+        zBtnRow.addView(btnSaveZ, new LinearLayout.LayoutParams(0, dp(38), 1.15f));
+        LinearLayout.LayoutParams zclp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        zclp.setMargins(dp(8), 0, 0, 0);
+        zBtnRow.addView(btnClearZ, zclp);
+        cUnit.addView(zBtnRow);
+
+        tvZombieOverrideEmpty = makeNoteText("暂无单独覆写的僵尸。");
+        cUnit.addView(tvZombieOverrideEmpty);
+
+        HorizontalScrollView zChipScroll = new HorizontalScrollView(context);
+        zChipScroll.setHorizontalScrollBarEnabled(false);
+        zombieOverrideChipsBox = new LinearLayout(context);
+        zombieOverrideChipsBox.setOrientation(LinearLayout.HORIZONTAL);
+        zChipScroll.addView(zombieOverrideChipsBox);
+        cUnit.addView(zChipScroll);
+
+        panel.addView(cUnit);
+        refreshZombieSpinnerFilter("");
+        return panel;
+    }
+
+    // ==================== TAB 4: PRESETS & LIVE TOOLS ====================
+
+    private LinearLayout buildTab4PresetsTools() {
+        LinearLayout panel = makePanel();
+
+        if (isInGame) {
+            LinearLayout liveCard = makeCard("⚡ 局内即时战场控制", "无需重开，点击后立即作用于当前对局", COLOR_AMBER);
+
+            LinearLayout row1 = makeRow(0, 4);
+            addLiveToolBtn(row1, "☀️ +500 阳光", 0xFF1F3B27, COLOR_AMBER, () -> {
+                boolean ok = CustomConfigBridge.tryAddSun(500);
+                Toast.makeText(context, ok ? "已增加 +500 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(row1, "☀️ +5000 阳光", 0xFF283E1E, 0xFFFFD54F, () -> {
+                boolean ok = CustomConfigBridge.tryAddSun(5000);
+                Toast.makeText(context, ok ? "已增加 +5000 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            liveCard.addView(row1);
+
+            LinearLayout row2 = makeRow(4, 4);
+            addLiveToolBtn(row2, "⏱️ 刷新全部冷却", 0xFF1B3438, COLOR_CYAN, () -> {
+                boolean ok = CustomConfigBridge.tryRefreshCooldowns();
+                Toast.makeText(context, ok ? "所有卡槽冷却已刷新" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(row2, "⏭️ 立即下一波", 0xFF242D3E, 0xFF90CAF9, () -> {
+                boolean ok = CustomConfigBridge.trySkipToNextWave();
+                Toast.makeText(context, ok ? "下一波僵尸即将来袭！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            liveCard.addView(row2);
+
+            LinearLayout row3 = makeRow(4, 0);
+            addLiveToolBtn(row3, "💚 全体植物满血", 0xFF1A3A28, COLOR_ACCENT, () -> {
+                boolean ok = CustomConfigBridge.tryHealAllPlants();
+                Toast.makeText(context, ok ? "场上全部植物已恢复满血！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(row3, "💣 清空全场僵尸", 0xFF3A1F22, 0xFFFF8A80, () -> {
+                boolean ok = CustomConfigBridge.tryKillAllZombies();
+                Toast.makeText(context, ok ? "场上僵尸已清空！" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            liveCard.addView(row3);
+
+            panel.addView(liveCard);
+        }
+
+        LinearLayout presetCard = makeCard("✨ 一键加载高阶玩法预设", "点击卡片立即填充全套配置，可继续微调后保存生效", COLOR_ACCENT);
+        for (CustomConfigCatalog.PresetInfo preset : CustomConfigCatalog.PRESETS) {
+            LinearLayout item = new LinearLayout(context);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(dp(11), dp(9), dp(11), dp(9));
+            item.setBackground(makeRoundRect(COLOR_CHIP_BG, COLOR_BORDER, 10, 1f));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ilp.setMargins(0, 0, 0, dp(7));
+            item.setLayoutParams(ilp);
+
+            LinearLayout topRow = new LinearLayout(context);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView title = new TextView(context);
+            title.setText(preset.title);
+            title.setTextColor(COLOR_TEXT);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            title.setTypeface(null, Typeface.BOLD);
+            topRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView badge = new TextView(context);
+            badge.setText(preset.tag);
+            badge.setTextColor(0xFF0A140E);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            badge.setTypeface(null, Typeface.BOLD);
+            badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+            badge.setBackground(makeRoundRect(preset.accentColor, preset.accentColor, 8, 0f));
+            topRow.addView(badge);
+            item.addView(topRow);
+
+            TextView desc = new TextView(context);
+            desc.setText(preset.desc);
+            desc.setTextColor(COLOR_SUBTEXT);
+            desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+            desc.setPadding(0, dp(3), 0, 0);
+            item.addView(desc);
+
+            item.setOnClickListener(v -> {
+                config = CustomConfigCatalog.buildPreset(preset.id);
+                bindConfigToViews();
+                Toast.makeText(context, "已载入「" + preset.title + "」— 点击右下角保存并生效！", Toast.LENGTH_SHORT).show();
+            });
+            presetCard.addView(item);
         }
         panel.addView(presetCard);
 
         if (isInGame) {
-            LinearLayout toolCard = makeCard("局内即时调试工具（立即作用于当前对局）");
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            Button bSun500 = makeActionButton("+500 阳光", 0xFFEF6C00);
-            bSun500.setOnClickListener(v -> {
-                CustomConfigBridge.tryAddSun(500);
-                Toast.makeText(context, "已发送 +500 阳光", Toast.LENGTH_SHORT).show();
-            });
-            Button bSun2000 = makeActionButton("+2000 阳光", 0xFFE65100);
-            bSun2000.setOnClickListener(v -> {
-                CustomConfigBridge.tryAddSun(2000);
-                Toast.makeText(context, "已发送 +2000 阳光", Toast.LENGTH_SHORT).show();
-            });
-            Button bRefresh = makeActionButton("刷新全卡槽冷却", 0xFF00838F);
-            bRefresh.setOnClickListener(v -> {
-                CustomConfigBridge.tryRefreshCooldowns();
-                Toast.makeText(context, "已刷新全部卡槽冷却", Toast.LENGTH_SHORT).show();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), dp(4), dp(3), 0);
-            row.addView(bSun500, lp);
-            row.addView(bSun2000, lp);
-            row.addView(bRefresh, lp);
-            toolCard.addView(row);
-
-            String activePackLabel = (context instanceof PvZPortableActivity)
-                    ? ((PvZPortableActivity) context).getActivePackDisplayName()
-                    : "当前资源包";
-            Button bResMgr = makeActionButton("🔄 切换资源包 / 打开 V3.0 管理大厅（当前：" + activePackLabel + "）", 0xFF37474F);
-            bResMgr.setOnClickListener(v -> {
+            LinearLayout hubCard = makeCard("📦 资源包与存档管理", "切换本地导入的原版/改版资源包或管理独立存档", COLOR_SUBTEXT);
+            Button btnHub = makeActionButton("🔄 打开资源包与存档大厅", 0xFF1A3224, COLOR_TEXT);
+            btnHub.setBackground(makeRoundRect(0xFF1A3224, COLOR_BORDER_HI, 10, 1f));
+            btnHub.setOnClickListener(v -> {
                 dialog.dismiss();
-                if (context instanceof PvZPortableActivity) {
-                    ((PvZPortableActivity) context).openPackSwitcherAndExitGame();
-                } else {
-                    Intent intent = new Intent(context, ResourceImportActivity.class);
-                    intent.putExtra(ResourceImportActivity.EXTRA_FORCE_LOBBY, true);
-                    context.startActivity(intent);
-                }
+                Intent intent = new Intent(context, ResourceImportActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                context.startActivity(intent);
             });
-            LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            resLp.topMargin = dp(8);
-            toolCard.addView(bResMgr, resLp);
-            panel.addView(toolCard);
+            hubCard.addView(btnHub, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+            panel.addView(hubCard);
         }
-
-        LinearLayout infoCard = makeCard("配置文件与当前摘要");
-        tvConfigSummary = makeSubText("");
-        infoCard.addView(tvConfigSummary);
-        panel.addView(infoCard);
 
         return panel;
     }
 
-    private void selectTab(int index) {
-        currentTab = index;
-        for (int i = 0; i < 4; i++) {
-            tabPanels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
-            tabButtons[i].setBackground(makeRoundedBg(
-                    i == index ? COLOR_ACCENT_DARK : 0xFF223629,
-                    i == index ? COLOR_ACCENT : COLOR_CARD_BORDER,
-                    dp(8), dp(1)));
-            tabButtons[i].setTextColor(i == index ? Color.WHITE : COLOR_SUBTEXT);
+    // ==================== STATE BINDING ====================
+
+    private void switchTab(int idx) {
+        currentTab = idx;
+        if (tvHeaderTitle != null) {
+            tvHeaderTitle.setText(TAB_FULL_TITLES[idx]);
         }
-        if (index == 3) {
-            updateConfigSummary();
+        for (int i = 0; i < 5; i++) {
+            tabPanels[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
+            Button btn = tabButtons[i];
+            if (btn != null) {
+                boolean active = (i == idx);
+                btn.setTextColor(active ? Color.WHITE : COLOR_SUBTEXT);
+                btn.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+                btn.setBackground(makeRoundRect(
+                        active ? COLOR_ACCENT_DARK : 0xFF122118,
+                        active ? COLOR_ACCENT : COLOR_BORDER,
+                        10, active ? 1.2f : 0.8f));
+            }
+        }
+        if (mainScrollView != null) {
+            mainScrollView.scrollTo(0, 0);
+        }
+        updateHeaderBadge();
+    }
+
+    private void updateHeaderBadge() {
+        if (tvHeaderBadge == null || swEnabled == null) return;
+        boolean on = swEnabled.isChecked();
+        tvHeaderBadge.setText(on ? "⚡ 自定义已启用" : "原版数值模式");
+        tvHeaderBadge.setTextColor(on ? 0xFF0A140E : COLOR_SUBTEXT);
+        tvHeaderBadge.setBackground(makeRoundRect(
+                on ? COLOR_ACCENT : 0xFF1A2D22,
+                on ? COLOR_ACCENT : COLOR_BORDER, 10, 0f));
+    }
+
+    private void setPlantScope(boolean perUnit) {
+        if (plantScopePerUnit && !perUnit) {
+            saveCurrentPlantOverride(false);
+        }
+        plantScopePerUnit = perUnit;
+        plantGlobalContainer.setVisibility(perUnit ? View.GONE : View.VISIBLE);
+        plantUnitContainer.setVisibility(perUnit ? View.VISIBLE : View.GONE);
+
+        btnScopeGlobal.setBackground(makeRoundRect(
+                !perUnit ? COLOR_ACCENT_DARK : Color.TRANSPARENT,
+                !perUnit ? COLOR_ACCENT : Color.TRANSPARENT, 9, !perUnit ? 1f : 0f));
+        btnScopeGlobal.setTextColor(!perUnit ? Color.WHITE : COLOR_SUBTEXT);
+
+        btnScopePerPlant.setBackground(makeRoundRect(
+                perUnit ? COLOR_ACCENT_DARK : Color.TRANSPARENT,
+                perUnit ? COLOR_ACCENT : Color.TRANSPARENT, 9, perUnit ? 1f : 0f));
+        btnScopePerPlant.setTextColor(perUnit ? Color.WHITE : COLOR_SUBTEXT);
+
+        if (perUnit) {
+            loadSelectedPlantToFields();
+            refreshPlantOverrideChips();
+        } else {
+            updateGlobalPreview();
         }
     }
 
     private void bindConfigToViews() {
-        suppressListeners = true;
+        suppressEvents = true;
         try {
+            // Tab 0
             swEnabled.setChecked(config.optBoolean("enabled", true));
-            int mode = clamp(config.optInt("gameplayMode", 0), 0, CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1);
+            swStretchFullscreen.setChecked(config.optBoolean("stretchFullscreen", true));
+            int mode = clampInt(config.optInt("gameplayMode", 0), 0, CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1);
             spMode.setSelection(mode);
             tvModeDesc.setText(CustomConfigCatalog.GAMEPLAY_MODE_DESCS[mode]);
-
-            int initSun = config.optInt("initialSun", -1);
-            etInitialSun.setText(initSun < 0 ? "" : String.valueOf(initSun));
-
-            setSeekByFloat(sbGameSpeed, config.optDouble("gameSpeed", 1.0), 0.5, 0.25);
-            tvGameSpeed.setText(String.format(Locale.US, "游戏倍速：%.2fx", config.optDouble("gameSpeed", 1.0)));
-
-            swStretchFullscreen.setChecked(config.optBoolean("stretchFullscreen", true));
+            ncGameSpeed.setDoubleValue(config.optDouble("gameSpeed", 1.0));
             swAutoCollect.setChecked(config.optBoolean("autoCollectSun", false));
             swNoCooldown.setChecked(config.optBoolean("noCooldown", false));
+            ncCooldownMult.setDoubleValue(config.optDouble("cooldownMult", 1.0));
 
-            double cdMult = config.optDouble("cooldownMult", 1.0);
-            setSeekByFloat(sbCooldownMult, cdMult, 0.1, 0.1);
-            tvCooldownMult.setText(String.format(Locale.US, "冷却时间倍率：%.1fx（越小越快）", cdMult));
-
-            int sunPct = config.optInt("sunValuePercent", 100);
-            sbSunValuePct.setProgress(clamp((sunPct - 50) / 25, 0, sbSunValuePct.getMax()));
-            tvSunValuePct.setText(String.format(Locale.US, "单个阳光收益：%d%%（普通阳光=%d）", sunPct, Math.round(25 * sunPct / 100.0)));
-
-            double sunDrop = config.optDouble("sunDropIntervalMult", 1.0);
-            setSeekByFloat(sbSunDropMult, sunDrop, 0.2, 0.1);
-            tvSunDropMult.setText(String.format(Locale.US, "天降阳光间隔倍率：%.1fx（越小掉得越快）", sunDrop));
-
+            // Tab 1
+            ncInitialSun.setIntValue(config.optInt("initialSun", -1));
+            swUnlimitedSun.setChecked(config.optBoolean("unlimitedSun", false));
+            ncSunCap.setIntValue(config.optInt("sunCap", 9990));
+            ncSunValuePct.setIntValue(config.optInt("sunValuePercent", 100));
+            ncSunDropMult.setDoubleValue(config.optDouble("sunDropIntervalMult", 1.0));
             int slots = config.optInt("seedSlotsOverride", 0);
-            spSeedSlots.setSelection(slots >= 6 && slots <= 10 ? (slots - 5) : 0);
+            spSeedSlots.setSelection((slots >= 6 && slots <= 10) ? (slots - 5) : 0);
 
-            double waveDen = config.optDouble("waveDensityMult", 1.0);
-            setSeekByFloat(sbWaveDensity, waveDen, 0.3, 0.1);
-            tvWaveDensity.setText(String.format(Locale.US, "刷怪密度倍率：%.1fx", waveDen));
+            ncExactWaveCount.setIntValue(config.optInt("exactWaveCount", 0));
+            ncWaveCountMult.setDoubleValue(config.optDouble("waveCountMult", 1.0));
+            ncWaveDensityMult.setDoubleValue(config.optDouble("waveDensityMult", 1.0));
+            ncFirstWaveDelay.setDoubleValue(config.optDouble("firstWaveDelayMult", 1.0));
+            ncWaveIntervalMult.setDoubleValue(config.optDouble("waveIntervalMult", 1.0));
+            int zPool = clampInt(config.optInt("zombieSpawnPoolMode", 0), 0, CustomConfigCatalog.ZOMBIE_POOL_NAMES.length - 1);
+            spZombiePool.setSelection(zPool);
+            tvZombiePoolDesc.setText(CustomConfigCatalog.ZOMBIE_POOL_DESCS[zPool]);
+            swFreePlantAnywhere.setChecked(config.optBoolean("freePlantAnywhere", false));
+            swDisableFog.setChecked(config.optBoolean("disableFog", false));
+            swDisableGraves.setChecked(config.optBoolean("disableGraves", false));
+            swInfiniteMowers.setChecked(config.optBoolean("infiniteMowers", false));
 
-            double waveCnt = config.optDouble("waveCountMult", 1.0);
-            setSeekByFloat(sbWaveCount, waveCnt, 0.5, 0.1);
-            tvWaveCount.setText(String.format(Locale.US, "关卡总波数倍率：%.1fx", waveCnt));
+            // Tab 2 - Global Plants
+            ncGlobalPlantCost.setDoubleValue(config.optDouble("plantCostMult", 1.0));
+            ncGlobalPlantHp.setDoubleValue(config.optDouble("plantHpMult", 1.0));
+            ncGlobalPlantDmg.setDoubleValue(config.optDouble("plantDamageMult", 1.0));
+            ncGlobalPlantRate.setDoubleValue(config.optDouble("plantFireRateMult", 1.0));
 
-            double pCost = config.optDouble("plantCostMult", 1.0);
-            setSeekByFloat(sbPlantCost, pCost, 0.0, 0.1);
-            tvPlantCost.setText(String.format(Locale.US, "全局阳光花费倍率：%.1fx", pCost));
+            ncGlobalRateScale.setDoubleValue(config.optDouble("plantFireRateScalePerShot", 1.0));
+            ncGlobalRateAdd.setDoubleValue(config.optDouble("plantFireRateAddPerShot", 0.0));
+            ncGlobalMaxRate.setDoubleValue(config.optDouble("plantMaxFireRateMult", 100.0));
+            ncGlobalDmgScale.setDoubleValue(config.optDouble("plantDamageScalePerShot", 1.0));
+            ncGlobalDmgAdd.setDoubleValue(config.optDouble("plantDamageAddPerShot", 0.0));
+            ncGlobalMaxDmg.setDoubleValue(config.optDouble("plantMaxDamageMult", 500.0));
 
-            double pHp = config.optDouble("plantHpMult", 1.0);
-            setSeekByFloat(sbPlantHp, pHp, 0.2, 0.2);
-            tvPlantHp.setText(String.format(Locale.US, "全局植物生命倍率：%.1fx（新种植生效）", pHp));
+            ncGlobalMultishot.setIntValue(config.optInt("plantMultishotCount", 1));
+            ncGlobalPierce.setIntValue(config.optInt("plantPierceCount", 0));
+            ncGlobalCritChance.setIntValue(config.optInt("plantCritChancePct", 0));
+            ncGlobalCritMult.setDoubleValue(config.optDouble("plantCritDamageMult", 2.0));
+            ncGlobalSplashRad.setIntValue(config.optInt("plantSplashRadius", 0));
+            ncGlobalSplashPct.setIntValue(config.optInt("plantSplashDamagePct", 50));
+            spGlobalBonusEffect.setSelection(clampInt(config.optInt("plantBonusEffect", 0), 0, 5));
+            ncGlobalRegen.setIntValue(config.optInt("plantRegenPerSec", 0));
+            swGlobalExplode.setChecked(config.optBoolean("plantExplodeOnDeath", false));
 
-            double pDmg = config.optDouble("plantDamageMult", 1.0);
-            setSeekByFloat(sbPlantDmg, pDmg, 0.2, 0.2);
-            tvPlantDmg.setText(String.format(Locale.US, "全局植物攻击伤害倍率：%.1fx（实时生效）", pDmg));
-
-            double pRate = config.optDouble("plantFireRateMult", 1.0);
-            setSeekByFloat(sbPlantRate, pRate, 0.2, 0.2);
-            tvPlantRate.setText(String.format(Locale.US, "全局植物射速倍率：%.1fx（实时生效，越大越快）", pRate));
-
-            double zHp = config.optDouble("zombieHpMult", 1.0);
-            setSeekByFloat(sbZombieHp, zHp, 0.2, 0.2);
-            tvZombieHp.setText(String.format(Locale.US, "全局僵尸生命/防具倍率：%.1fx（新出场生效）", zHp));
-
-            double zSpd = config.optDouble("zombieSpeedMult", 1.0);
-            setSeekByFloat(sbZombieSpeed, zSpd, 0.2, 0.2);
-            tvZombieSpeed.setText(String.format(Locale.US, "全局僵尸移速倍率：%.1fx（新出场生效）", zSpd));
-
-            double zDmg = config.optDouble("zombieDamageMult", 1.0);
-            setSeekByFloat(sbZombieDmg, zDmg, 0.2, 0.2);
-            tvZombieDmg.setText(String.format(Locale.US, "全局僵尸啃咬伤害倍率：%.1fx（实时生效）", zDmg));
-
-            refreshPlantSpinnerLabels();
-            refreshZombieSpinnerLabels();
-            loadSelectedPlantFields(spPlantUnit.getSelectedItemPosition());
-            loadSelectedZombieFields(spZombieUnit.getSelectedItemPosition());
-            updateOverrideSummaries();
-            updateConfigSummary();
+            // Tab 3 - Zombies
+            ncZombieHp.setDoubleValue(config.optDouble("zombieHpMult", 1.0));
+            ncZombieSpeed.setDoubleValue(config.optDouble("zombieSpeedMult", 1.0));
+            ncZombieDmg.setDoubleValue(config.optDouble("zombieDamageMult", 1.0));
         } finally {
-            suppressListeners = false;
+            suppressEvents = false;
         }
+
+        updateHeaderBadge();
+        updateGlobalPreview();
+        loadSelectedPlantToFields();
+        refreshPlantOverrideChips();
+        loadSelectedZombieToFields();
+        refreshZombieOverrideChips();
     }
 
-    private void collectPendingInputs() {
-        String sunStr = etInitialSun.getText().toString().trim();
-        if (sunStr.isEmpty()) {
-            putSafe("initialSun", -1);
-        } else {
-            try {
-                int v = Integer.parseInt(sunStr);
-                putSafe("initialSun", v < 0 ? -1 : clamp(v, 0, 9990));
-            } catch (NumberFormatException ignored) {}
+    private void collectViewsIntoConfig() {
+        // Also flush whichever unit editor is active so user edits are never lost
+        if (plantScopePerUnit) {
+            saveCurrentPlantOverride(false);
         }
-        // Also capture any unsaved edit in currently displayed plant/zombie fields if user typed something
-        if (currentTab == 1) applyCurrentPlantOverride();
-        if (currentTab == 2) applyCurrentZombieOverride();
-    }
+        saveCurrentZombieOverride(false);
 
-    private void loadSelectedPlantFields(int idx) {
-        if (idx < 0 || idx >= CustomConfigCatalog.PLANTS.length) return;
-        CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.PLANTS[idx];
-        tvPlantRef.setText(String.format(Locale.US, "原版参考：阳光 %d | 冷却 %.1f秒 | 生命 %d",
-                info.baseCost, info.baseCooldownSec, info.baseHp));
-        JSONObject plants = config.optJSONObject("plants");
-        JSONObject ov = plants != null ? plants.optJSONObject(String.valueOf(idx)) : null;
-        if (ov == null) {
-            etPlantCost.setText("");
-            etPlantCooldown.setText("");
-            etPlantHp.setText("");
-            etPlantDmgMult.setText("");
-            etPlantRateMult.setText("");
-        } else {
-            int cost = ov.optInt("cost", -1);
-            int ref = ov.optInt("refreshTime", -1);
-            int hp = ov.optInt("maxHealth", -1);
-            double dm = ov.optDouble("damageMult", -1.0);
-            double fm = ov.optDouble("fireRateMult", -1.0);
-            etPlantCost.setText(cost >= 0 ? String.valueOf(cost) : "");
-            etPlantCooldown.setText(ref >= 0 ? String.format(Locale.US, "%.1f", ref / 100.0) : "");
-            etPlantHp.setText(hp > 0 ? String.valueOf(hp) : "");
-            etPlantDmgMult.setText(dm > 0 ? String.format(Locale.US, "%.2f", dm) : "");
-            etPlantRateMult.setText(fm > 0 ? String.format(Locale.US, "%.2f", fm) : "");
-        }
-    }
-
-    private void applyCurrentPlantOverride() {
-        int idx = spPlantUnit.getSelectedItemPosition();
-        int cost = parseIntOrDefault(etPlantCost.getText().toString(), -1);
-        double cdSec = parseDoubleOrDefault(etPlantCooldown.getText().toString(), -1.0);
-        int refresh = cdSec >= 0 ? (int) Math.round(cdSec * 100.0) : -1;
-        int hp = parseIntOrDefault(etPlantHp.getText().toString(), -1);
-        double dmg = parseDoubleOrDefault(etPlantDmgMult.getText().toString(), -1.0);
-        double rate = parseDoubleOrDefault(etPlantRateMult.getText().toString(), -1.0);
-
-        JSONObject plants = config.optJSONObject("plants");
-        if (plants == null) {
-            plants = new JSONObject();
-            putSafe("plants", plants);
-        }
-        if (cost < 0 && refresh < 0 && hp <= 0 && dmg <= 0 && rate <= 0) {
-            plants.remove(String.valueOf(idx));
-            return;
-        }
         try {
-            JSONObject ov = new JSONObject();
-            ov.put("cost", cost >= 0 ? clamp(cost, 0, 5000) : -1);
-            ov.put("refreshTime", refresh >= 0 ? clamp(refresh, 0, 30000) : -1);
-            ov.put("maxHealth", hp > 0 ? clamp(hp, 10, 50000) : -1);
-            ov.put("damageMult", dmg > 0 ? clampDouble(dmg, 0.1, 10.0) : -1.0);
-            ov.put("fireRateMult", rate > 0 ? clampDouble(rate, 0.2, 5.0) : -1.0);
-            plants.put(String.valueOf(idx), ov);
+            config.put("enabled", swEnabled.isChecked());
+            config.put("stretchFullscreen", swStretchFullscreen.isChecked());
+            config.put("gameplayMode", spMode.getSelectedItemPosition());
+            config.put("gameSpeed", ncGameSpeed.getDoubleOr(1.0));
+            config.put("autoCollectSun", swAutoCollect.isChecked());
+            config.put("noCooldown", swNoCooldown.isChecked());
+            config.put("cooldownMult", ncCooldownMult.getDoubleOr(1.0));
+
+            config.put("initialSun", ncInitialSun.getIntOr(-1));
+            config.put("unlimitedSun", swUnlimitedSun.isChecked());
+            config.put("sunCap", ncSunCap.getIntOr(9990));
+            config.put("sunValuePercent", ncSunValuePct.getIntOr(100));
+            config.put("sunDropIntervalMult", ncSunDropMult.getDoubleOr(1.0));
+            int slotPos = spSeedSlots.getSelectedItemPosition();
+            config.put("seedSlotsOverride", slotPos == 0 ? 0 : (slotPos + 5));
+
+            config.put("exactWaveCount", ncExactWaveCount.getIntOr(0));
+            config.put("waveCountMult", ncWaveCountMult.getDoubleOr(1.0));
+            config.put("waveDensityMult", ncWaveDensityMult.getDoubleOr(1.0));
+            config.put("firstWaveDelayMult", ncFirstWaveDelay.getDoubleOr(1.0));
+            config.put("waveIntervalMult", ncWaveIntervalMult.getDoubleOr(1.0));
+            config.put("zombieSpawnPoolMode", spZombiePool.getSelectedItemPosition());
+            config.put("freePlantAnywhere", swFreePlantAnywhere.isChecked());
+            config.put("disableFog", swDisableFog.isChecked());
+            config.put("disableGraves", swDisableGraves.isChecked());
+            config.put("infiniteMowers", swInfiniteMowers.isChecked());
+
+            config.put("plantCostMult", ncGlobalPlantCost.getDoubleOr(1.0));
+            config.put("plantHpMult", ncGlobalPlantHp.getDoubleOr(1.0));
+            config.put("plantDamageMult", ncGlobalPlantDmg.getDoubleOr(1.0));
+            config.put("plantFireRateMult", ncGlobalPlantRate.getDoubleOr(1.0));
+
+            config.put("plantFireRateScalePerShot", ncGlobalRateScale.getDoubleOr(1.0));
+            config.put("plantFireRateAddPerShot", ncGlobalRateAdd.getDoubleOr(0.0));
+            config.put("plantMaxFireRateMult", ncGlobalMaxRate.getDoubleOr(100.0));
+            config.put("plantDamageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
+            config.put("plantDamageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
+            config.put("plantMaxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
+
+            config.put("plantMultishotCount", ncGlobalMultishot.getIntOr(1));
+            config.put("plantPierceCount", ncGlobalPierce.getIntOr(0));
+            config.put("plantCritChancePct", ncGlobalCritChance.getIntOr(0));
+            config.put("plantCritDamageMult", ncGlobalCritMult.getDoubleOr(2.0));
+            config.put("plantSplashRadius", ncGlobalSplashRad.getIntOr(0));
+            config.put("plantSplashDamagePct", ncGlobalSplashPct.getIntOr(50));
+            config.put("plantBonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
+            config.put("plantRegenPerSec", ncGlobalRegen.getIntOr(0));
+            config.put("plantExplodeOnDeath", swGlobalExplode.isChecked());
+
+            config.put("zombieHpMult", ncZombieHp.getDoubleOr(1.0));
+            config.put("zombieSpeedMult", ncZombieSpeed.getDoubleOr(1.0));
+            config.put("zombieDamageMult", ncZombieDmg.getDoubleOr(1.0));
         } catch (JSONException ignored) {}
     }
 
-    private void loadSelectedZombieFields(int idx) {
-        if (idx < 0 || idx >= CustomConfigCatalog.ZOMBIES.length) return;
-        CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.ZOMBIES[idx];
-        tvZombieRef.setText(String.format(Locale.US, "原版参考：本体生命 %d | %s",
-                info.baseBodyHp, info.armorNote));
-        JSONObject zombies = config.optJSONObject("zombies");
-        JSONObject ov = zombies != null ? zombies.optJSONObject(String.valueOf(idx)) : null;
-        if (ov == null) {
-            etZombieBodyHp.setText("");
-            etZombieHpMult.setText("");
-            etZombieSpeedMult.setText("");
-            etZombieDmgMult.setText("");
-        } else {
-            int bhp = ov.optInt("bodyHealth", -1);
-            double hm = ov.optDouble("hpMult", -1.0);
-            double sm = ov.optDouble("speedMult", -1.0);
-            double dm = ov.optDouble("damageMult", -1.0);
-            etZombieBodyHp.setText(bhp > 0 ? String.valueOf(bhp) : "");
-            etZombieHpMult.setText(hm > 0 ? String.format(Locale.US, "%.2f", hm) : "");
-            etZombieSpeedMult.setText(sm > 0 ? String.format(Locale.US, "%.2f", sm) : "");
-            etZombieDmgMult.setText(dm > 0 ? String.format(Locale.US, "%.2f", dm) : "");
+    // ==================== DYNAMIC FORMULA PREVIEW ====================
+
+    private static double computeDynamicMult(double base, double scale, double add, double max, int shots) {
+        double safeBase = Math.max(0.1, base);
+        double safeMax = Math.max(safeBase, max);
+        if (shots <= 0) return safeBase;
+        double val = safeBase;
+        if (scale > 1.0001) {
+            double denom = safeBase + add / (scale - 1.0);
+            double logTarget = Math.log(Math.max(safeMax + 10.0, 2.0) / Math.max(denom, 0.01));
+            double maxSteps = logTarget / Math.log(scale);
+            if (shots > maxSteps + 2.0) return safeMax;
+            double rn = Math.pow(scale, shots);
+            val = safeBase * rn + add * (rn - 1.0) / (scale - 1.0);
+        } else if (add > 0.0) {
+            val += add * shots;
         }
+        return Math.max(0.1, Math.min(safeMax, val));
     }
 
-    private void applyCurrentZombieOverride() {
-        int idx = spZombieUnit.getSelectedItemPosition();
-        int bhp = parseIntOrDefault(etZombieBodyHp.getText().toString(), -1);
-        double hm = parseDoubleOrDefault(etZombieHpMult.getText().toString(), -1.0);
-        double sm = parseDoubleOrDefault(etZombieSpeedMult.getText().toString(), -1.0);
-        double dm = parseDoubleOrDefault(etZombieDmgMult.getText().toString(), -1.0);
-
-        JSONObject zombies = config.optJSONObject("zombies");
-        if (zombies == null) {
-            zombies = new JSONObject();
-            putSafe("zombies", zombies);
+    private static String formatCurveLine(String icon, String label, double base, double scale, double add, double max) {
+        double safeMax = Math.max(base, max);
+        if (scale <= 1.0001 && add <= 0.0001) {
+            return String.format(Locale.US, "%s %s：恒定 %.2gx（未开启动态递增）", icon, label, base);
         }
-        if (bhp <= 0 && hm <= 0 && sm <= 0 && dm <= 0) {
-            zombies.remove(String.valueOf(idx));
-            return;
-        }
-        try {
-            JSONObject ov = new JSONObject();
-            ov.put("bodyHealth", bhp > 0 ? clamp(bhp, 10, 100000) : -1);
-            ov.put("hpMult", hm > 0 ? clampDouble(hm, 0.1, 10.0) : -1.0);
-            ov.put("speedMult", sm > 0 ? clampDouble(sm, 0.2, 4.0) : -1.0);
-            ov.put("damageMult", dm > 0 ? clampDouble(dm, 0.1, 10.0) : -1.0);
-            zombies.put(String.valueOf(idx), ov);
-        } catch (JSONException ignored) {}
-    }
-
-    private String[] buildPlantSpinnerItems() {
-        JSONObject plants = config != null ? config.optJSONObject("plants") : null;
-        String[] items = new String[CustomConfigCatalog.PLANTS.length];
-        for (int i = 0; i < CustomConfigCatalog.PLANTS.length; i++) {
-            CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.PLANTS[i];
-            boolean hasOv = plants != null && plants.has(String.valueOf(i));
-            items[i] = (hasOv ? "★ " : "") + info.id + ". " + info.name;
-        }
-        return items;
-    }
-
-    private String[] buildZombieSpinnerItems() {
-        JSONObject zombies = config != null ? config.optJSONObject("zombies") : null;
-        String[] items = new String[CustomConfigCatalog.ZOMBIES.length];
-        for (int i = 0; i < CustomConfigCatalog.ZOMBIES.length; i++) {
-            CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.ZOMBIES[i];
-            boolean hasOv = zombies != null && zombies.has(String.valueOf(i));
-            items[i] = (hasOv ? "★ " : "") + info.id + ". " + info.name;
-        }
-        return items;
-    }
-
-    private void refreshPlantSpinnerLabels() {
-        int sel = Math.max(0, spPlantUnit.getSelectedItemPosition());
-        spPlantUnit.setAdapter(makeSpinnerAdapter(buildPlantSpinnerItems()));
-        spPlantUnit.setSelection(sel);
-    }
-
-    private void refreshZombieSpinnerLabels() {
-        int sel = Math.max(0, spZombieUnit.getSelectedItemPosition());
-        spZombieUnit.setAdapter(makeSpinnerAdapter(buildZombieSpinnerItems()));
-        spZombieUnit.setSelection(sel);
-    }
-
-    private void updateOverrideSummaries() {
-        JSONObject plants = config.optJSONObject("plants");
-        List<String> pList = new ArrayList<>();
-        if (plants != null) {
-            Iterator<String> it = plants.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                int idx = parseIntOrDefault(k, -1);
-                if (idx >= 0 && idx < CustomConfigCatalog.PLANTS.length) {
-                    pList.add(CustomConfigCatalog.PLANTS[idx].name);
-                }
-            }
-        }
-        tvPlantOverrideSummary.setText(pList.isEmpty()
-                ? "当前未设置任何单体植物覆盖（全部植物使用全局倍率）"
-                : "已单独自定义植物 (" + pList.size() + ")：" + joinStrings(pList));
-
-        JSONObject zombies = config.optJSONObject("zombies");
-        List<String> zList = new ArrayList<>();
-        if (zombies != null) {
-            Iterator<String> it = zombies.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                int idx = parseIntOrDefault(k, -1);
-                if (idx >= 0 && idx < CustomConfigCatalog.ZOMBIES.length) {
-                    zList.add(CustomConfigCatalog.ZOMBIES[idx].name);
-                }
-            }
-        }
-        tvZombieOverrideSummary.setText(zList.isEmpty()
-                ? "当前未设置任何单体僵尸覆盖（全部僵尸使用全局倍率）"
-                : "已单独自定义僵尸 (" + zList.size() + ")：" + joinStrings(zList));
-    }
-
-    private void updateConfigSummary() {
-        int mode = clamp(config.optInt("gameplayMode", 0), 0, CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1);
-        int pCount = config.optJSONObject("plants") != null ? config.optJSONObject("plants").length() : 0;
-        int zCount = config.optJSONObject("zombies") != null ? config.optJSONObject("zombies").length() : 0;
-        String text = "配置文件路径：\n" + CustomConfigBridge.getConfigFile(context).getAbsolutePath() + "\n\n"
-                + "状态：" + (config.optBoolean("enabled", true) ? "已启用" : "已关闭（纯原版）") + "\n"
-                + "玩法模式：" + CustomConfigCatalog.GAMEPLAY_MODE_NAMES[mode] + "\n"
-                + String.format(Locale.US, "倍速：%.2fx | 初始阳光：%s | 刷怪密度：%.1fx | 波数：%.1fx\n",
-                    config.optDouble("gameSpeed", 1.0),
-                    config.optInt("initialSun", -1) < 0 ? "原版" : String.valueOf(config.optInt("initialSun", -1)),
-                    config.optDouble("waveDensityMult", 1.0),
-                    config.optDouble("waveCountMult", 1.0))
-                + String.format(Locale.US, "植物全局：花费%.1fx / 生命%.1fx / 伤害%.1fx / 射速%.1fx（单体覆盖 %d 项）\n",
-                    config.optDouble("plantCostMult", 1.0),
-                    config.optDouble("plantHpMult", 1.0),
-                    config.optDouble("plantDamageMult", 1.0),
-                    config.optDouble("plantFireRateMult", 1.0),
-                    pCount)
-                + String.format(Locale.US, "僵尸全局：生命%.1fx / 移速%.1fx / 啃咬%.1fx（单体覆盖 %d 项）",
-                    config.optDouble("zombieHpMult", 1.0),
-                    config.optDouble("zombieSpeedMult", 1.0),
-                    config.optDouble("zombieDamageMult", 1.0),
-                    zCount);
-        tvConfigSummary.setText(text);
-    }
-
-    // ---- UI Helper builders ----
-
-    private LinearLayout makeCard(String titleText) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(makeRoundedBg(COLOR_CARD, COLOR_CARD_BORDER, dp(10), dp(1)));
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(8);
-        card.setLayoutParams(lp);
-
-        TextView tv = new TextView(context);
-        tv.setText(titleText);
-        tv.setTextColor(COLOR_WARN);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        tv.setTypeface(null, Typeface.BOLD);
-        tv.setPadding(0, 0, 0, dp(6));
-        card.addView(tv);
-        return card;
-    }
-
-    private TextView makeLabel(String text) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
-        tv.setTextColor(COLOR_TEXT);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setPadding(0, dp(4), 0, dp(2));
-        return tv;
-    }
-
-    private TextView makeSubText(String text) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
-        tv.setTextColor(COLOR_SUBTEXT);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        return tv;
-    }
-
-    private Switch makeSwitch(String text, SwitchListener listener) {
-        Switch sw = new Switch(context);
-        sw.setText(text);
-        sw.setTextColor(COLOR_TEXT);
-        sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        sw.setPadding(0, dp(6), 0, dp(6));
-        sw.setOnCheckedChangeListener((b, checked) -> listener.onChange(checked));
-        return sw;
-    }
-
-    private SeekBar makeSeekBar(int max, ProgressListener listener) {
-        SeekBar sb = new SeekBar(context);
-        sb.setMax(max);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                listener.onProgress(progress);
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        return sb;
-    }
-
-    private Spinner makeSpinner(String[] items) {
-        Spinner sp = new Spinner(context);
-        sp.setBackground(makeRoundedBg(COLOR_INPUT_BG, COLOR_CARD_BORDER, dp(6), dp(1)));
-        sp.setPadding(dp(8), dp(6), dp(8), dp(6));
-        sp.setAdapter(makeSpinnerAdapter(items));
-        return sp;
-    }
-
-    private ArrayAdapter<String> makeSpinnerAdapter(String[] items) {
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, items) {
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                View v = super.getView(position, convertView, parent);
-                if (v instanceof TextView) {
-                    ((TextView) v).setTextColor(COLOR_TEXT);
-                    ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                }
-                return v;
-            }
-
-            @Override
-            public View getDropDownView(int position, View convertView, ViewGroup parent) {
-                View v = super.getDropDownView(position, convertView, parent);
-                if (v instanceof TextView) {
-                    TextView tv = (TextView) v;
-                    tv.setTextColor(Color.WHITE);
-                    tv.setBackgroundColor(0xFF1A2E20);
-                    tv.setPadding(dp(12), dp(10), dp(12), dp(10));
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                }
-                return v;
-            }
-        };
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        return adapter;
-    }
-
-    private EditText makeNumberInput(String hint, boolean allowDecimalOrSigned) {
-        EditText et = new EditText(context);
-        et.setHint(hint);
-        et.setHintTextColor(0xFF78909C);
-        et.setTextColor(COLOR_TEXT);
-        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        et.setSingleLine(true);
-        et.setInputType(allowDecimalOrSigned
-                ? (InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED)
-                : InputType.TYPE_CLASS_NUMBER);
-        et.setBackground(makeRoundedBg(COLOR_INPUT_BG, COLOR_CARD_BORDER, dp(6), dp(1)));
-        et.setPadding(dp(10), dp(7), dp(10), dp(7));
-        return et;
-    }
-
-    private EditText addLabeledField(LinearLayout parent, String label, boolean decimal) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(4);
-
-        TextView tv = makeLabel(label);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f);
-        EditText et = makeNumberInput("默认", decimal);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        row.addView(tv, tlp);
-        row.addView(et, elp);
-        parent.addView(row, rlp);
-        return et;
-    }
-
-    private Button makeActionButton(String text, int bgColor) {
-        Button b = new Button(context);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        b.setBackground(makeRoundedBg(bgColor, 0x55FFFFFF, dp(8), dp(1)));
-        b.setMinHeight(0);
-        b.setMinimumHeight(dp(36));
-        b.setPadding(dp(8), dp(6), dp(8), dp(6));
-        return b;
-    }
-
-    private Button makeSmallChip(String text) {
-        Button b = new Button(context);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(COLOR_TEXT);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        b.setBackground(makeRoundedBg(0xFF264531, COLOR_CARD_BORDER, dp(6), dp(1)));
-        b.setMinHeight(0);
-        b.setMinimumHeight(dp(30));
-        b.setPadding(dp(4), dp(4), dp(4), dp(4));
-        return b;
-    }
-
-    private GradientDrawable makeRoundedBg(int fillColor, int strokeColor, int radiusPx, int strokePx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(fillColor);
-        gd.setCornerRadius(radiusPx);
-        if (strokePx > 0) gd.setStroke(strokePx, strokeColor);
-        return gd;
-    }
-
-    private void putSafe(String key, Object val) {
-        try {
-            config.put(key, val);
-        } catch (JSONException ignored) {}
-    }
-
-    private void setSeekByFloat(SeekBar sb, double value, double min, double step) {
-        int pos = (int) Math.round((value - min) / step);
-        sb.setProgress(clamp(pos, 0, sb.getMax()));
-    }
-
-    private int dp(int v) {
-        return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, v, context.getResources().getDisplayMetrics());
-    }
-
-    private static int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(max, v));
-    }
-
-    private static double clampDouble(double v, double min, double max) {
-        return Math.max(min, Math.min(max, v));
-    }
-
-    private static int parseIntOrDefault(String s, int def) {
-        if (s == null || s.trim().isEmpty()) return def;
-        try {
-            return Integer.parseInt(s.trim());
-        } catch (NumberFormatException e) {
-            return def;
-        }
-    }
-
-    private static double parseDoubleOrDefault(String s, double def) {
-        if (s == null || s.trim().isEmpty()) return def;
-        try {
-            return Double.parseDouble(s.trim());
-        } catch (NumberFormatException e) {
-            return def;
-        }
-    }
-
-    private static String joinStrings(List<String> list) {
+        int[] samples = {0, 1, 2, 4, 7};
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < list.size(); i++) {
-            if (i > 0) sb.append("、");
-            sb.append(list.get(i));
+        sb.append(icon).append(' ').append(label).append("：");
+        for (int i = 0; i < samples.length; i++) {
+            double v = computeDynamicMult(base, scale, add, safeMax, samples[i]);
+            if (i > 0) sb.append(" → ");
+            sb.append(String.format(Locale.US, "第%d发 %.2gx", samples[i] + 1, v));
+        }
+        if (computeDynamicMult(base, scale, add, safeMax, 7) >= safeMax - 0.01) {
+            sb.append(" (触顶)");
         }
         return sb.toString();
     }
 
-    private interface SwitchListener {
-        void onChange(boolean checked);
+    private void updateGlobalPreview() {
+        if (tvGlobalPreview == null) return;
+        double rBase = ncGlobalPlantRate.getDoubleOr(1.0);
+        double rScale = ncGlobalRateScale.getDoubleOr(1.0);
+        double rAdd = ncGlobalRateAdd.getDoubleOr(0.0);
+        double rMax = ncGlobalMaxRate.getDoubleOr(100.0);
+
+        double dBase = ncGlobalPlantDmg.getDoubleOr(1.0);
+        double dScale = ncGlobalDmgScale.getDoubleOr(1.0);
+        double dAdd = ncGlobalDmgAdd.getDoubleOr(0.0);
+        double dMax = ncGlobalMaxDmg.getDoubleOr(500.0);
+
+        tvGlobalPreview.setText("📈 动态成长实时预览（单株植物连续发射轨迹）\n"
+                + formatCurveLine("⚡", "攻速", rBase, rScale, rAdd, rMax) + "\n"
+                + formatCurveLine("💥", "伤害", dBase, dScale, dAdd, dMax));
     }
 
-    private interface ProgressListener {
-        void onProgress(int progress);
+    private void updateUnitPreview() {
+        if (tvUnitPreview == null) return;
+        double rBase = ncUnitPlantRate.isBlank() ? ncGlobalPlantRate.getDoubleOr(1.0) : ncUnitPlantRate.getDoubleOr(1.0);
+        double rScale = ncUnitRateScale.isBlank() ? ncGlobalRateScale.getDoubleOr(1.0) : ncUnitRateScale.getDoubleOr(1.0);
+        double rAdd = ncUnitRateAdd.isBlank() ? ncGlobalRateAdd.getDoubleOr(0.0) : ncUnitRateAdd.getDoubleOr(0.0);
+        double rMax = ncUnitMaxRate.isBlank() ? ncGlobalMaxRate.getDoubleOr(100.0) : ncUnitMaxRate.getDoubleOr(100.0);
+
+        double dBase = ncUnitPlantDmg.isBlank() ? ncGlobalPlantDmg.getDoubleOr(1.0) : ncUnitPlantDmg.getDoubleOr(1.0);
+        double dScale = ncUnitDmgScale.isBlank() ? ncGlobalDmgScale.getDoubleOr(1.0) : ncUnitDmgScale.getDoubleOr(1.0);
+        double dAdd = ncUnitDmgAdd.isBlank() ? ncGlobalDmgAdd.getDoubleOr(0.0) : ncUnitDmgAdd.getDoubleOr(0.0);
+        double dMax = ncUnitMaxDmg.isBlank() ? ncGlobalMaxDmg.getDoubleOr(500.0) : ncUnitMaxDmg.getDoubleOr(500.0);
+
+        CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
+        String name = (info != null) ? info.name : ("#" + selectedPlantId);
+        tvUnitPreview.setText("📈 「" + name + "」实际生效曲线预览（留空项已自动合并全局）\n"
+                + formatCurveLine("⚡", "攻速", rBase, rScale, rAdd, rMax) + "\n"
+                + formatCurveLine("💥", "伤害", dBase, dScale, dAdd, dMax));
+    }
+
+    // ==================== PER-PLANT & PER-ZOMBIE LOGIC ====================
+
+    private void refreshPlantSpinnerFilter(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        filteredPlants.clear();
+        List<String> labels = new ArrayList<>();
+        int restorePos = 0;
+        for (CustomConfigCatalog.PlantInfo p : CustomConfigCatalog.PLANTS) {
+            if (q.isEmpty() || p.name.toLowerCase(Locale.ROOT).contains(q) || String.valueOf(p.id).equals(q)) {
+                if (p.id == selectedPlantId) restorePos = filteredPlants.size();
+                filteredPlants.add(p);
+                labels.add(String.format(Locale.US, "#%02d  %s", p.id, p.name));
+            }
+        }
+        if (filteredPlants.isEmpty()) {
+            filteredPlants.add(CustomConfigCatalog.PLANTS[0]);
+            labels.add("#00  豌豆射手 (无匹配)");
+        }
+        suppressEvents = true;
+        try {
+            ArrayAdapter<String> adapter = makeDarkAdapter(labels);
+            spPlantUnit.setAdapter(adapter);
+            spPlantUnit.setSelection(restorePos);
+            selectedPlantId = filteredPlants.get(restorePos).id;
+        } finally {
+            suppressEvents = false;
+        }
+        loadSelectedPlantToFields();
+    }
+
+    private void loadSelectedPlantToFields() {
+        CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
+        if (info == null) return;
+        tvPlantRef.setText(String.format(Locale.US,
+                "原版参考：阳光 %d  |  冷却 %.1f 秒  |  生命 %d",
+                info.baseCost, info.baseCooldownSec, info.baseHp));
+
+        JSONObject plants = config.optJSONObject("plants");
+        JSONObject ov = (plants != null) ? plants.optJSONObject(String.valueOf(info.id)) : null;
+
+        suppressEvents = true;
+        try {
+            setUnitInt(ncUnitPlantCost, ov, "cost", 0);
+            if (ov != null && ov.optInt("refreshTime", -1) >= 0) {
+                ncUnitPlantCd.setDoubleValue(ov.optInt("refreshTime", 0) / 100.0);
+            } else {
+                ncUnitPlantCd.clear();
+            }
+            setUnitInt(ncUnitPlantHp, ov, "maxHealth", 1);
+            setUnitDouble(ncUnitPlantDmg, ov, "damageMult", 0.01);
+            setUnitDouble(ncUnitPlantRate, ov, "fireRateMult", 0.01);
+
+            setUnitDouble(ncUnitRateScale, ov, "fireRateScalePerShot", 0.99);
+            setUnitDouble(ncUnitRateAdd, ov, "fireRateAddPerShot", 0.0);
+            setUnitDouble(ncUnitMaxRate, ov, "maxFireRateMult", 0.99);
+            setUnitDouble(ncUnitDmgScale, ov, "damageScalePerShot", 0.99);
+            setUnitDouble(ncUnitDmgAdd, ov, "damageAddPerShot", 0.0);
+            setUnitDouble(ncUnitMaxDmg, ov, "maxDamageMult", 0.99);
+
+            setUnitInt(ncUnitMultishot, ov, "multishotCount", 1);
+            setUnitInt(ncUnitPierce, ov, "pierceCount", 0);
+            setUnitInt(ncUnitCritChance, ov, "critChancePct", 0);
+            setUnitDouble(ncUnitCritMult, ov, "critDamageMult", 1.0);
+            setUnitInt(ncUnitSplashRad, ov, "splashRadius", 0);
+            setUnitInt(ncUnitSplashPct, ov, "splashDamagePct", 0);
+            int bonus = (ov != null) ? ov.optInt("bonusEffect", -1) : -1;
+            spUnitBonusEffect.setSelection(bonus >= 0 && bonus <= 5 ? (bonus + 1) : 0);
+            setUnitInt(ncUnitRegen, ov, "regenPerSec", 0);
+            int exp = (ov != null) ? ov.optInt("explodeOnDeath", -1) : -1;
+            spUnitExplode.setSelection(exp == 0 ? 1 : (exp == 1 ? 2 : 0));
+        } finally {
+            suppressEvents = false;
+        }
+        updateUnitPreview();
+    }
+
+    private void saveCurrentPlantOverride(boolean showToast) {
+        CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
+        if (info == null) return;
+        try {
+            JSONObject plants = config.optJSONObject("plants");
+            if (plants == null) {
+                plants = new JSONObject();
+                config.put("plants", plants);
+            }
+
+            int cost = ncUnitPlantCost.isBlank() ? -1 : ncUnitPlantCost.getIntOr(-1);
+            int refreshTime = ncUnitPlantCd.isBlank() ? -1 : (int) Math.round(ncUnitPlantCd.getDoubleOr(0) * 100.0);
+            int maxHp = ncUnitPlantHp.isBlank() ? -1 : ncUnitPlantHp.getIntOr(-1);
+            double dmgMult = ncUnitPlantDmg.isBlank() ? -1.0 : ncUnitPlantDmg.getDoubleOr(-1.0);
+            double rateMult = ncUnitPlantRate.isBlank() ? -1.0 : ncUnitPlantRate.getDoubleOr(-1.0);
+
+            double rateScale = ncUnitRateScale.isBlank() ? -1.0 : ncUnitRateScale.getDoubleOr(-1.0);
+            double rateAdd = ncUnitRateAdd.isBlank() ? -1.0 : ncUnitRateAdd.getDoubleOr(-1.0);
+            double maxRate = ncUnitMaxRate.isBlank() ? -1.0 : ncUnitMaxRate.getDoubleOr(-1.0);
+            double dmgScale = ncUnitDmgScale.isBlank() ? -1.0 : ncUnitDmgScale.getDoubleOr(-1.0);
+            double dmgAdd = ncUnitDmgAdd.isBlank() ? -1.0 : ncUnitDmgAdd.getDoubleOr(-1.0);
+            double maxDmg = ncUnitMaxDmg.isBlank() ? -1.0 : ncUnitMaxDmg.getDoubleOr(-1.0);
+
+            int multishot = ncUnitMultishot.isBlank() ? 0 : ncUnitMultishot.getIntOr(0);
+            int pierce = ncUnitPierce.isBlank() ? -1 : ncUnitPierce.getIntOr(-1);
+            int critPct = ncUnitCritChance.isBlank() ? -1 : ncUnitCritChance.getIntOr(-1);
+            double critMult = ncUnitCritMult.isBlank() ? -1.0 : ncUnitCritMult.getDoubleOr(-1.0);
+            int splashRad = ncUnitSplashRad.isBlank() ? -1 : ncUnitSplashRad.getIntOr(-1);
+            int splashPct = ncUnitSplashPct.isBlank() ? -1 : ncUnitSplashPct.getIntOr(-1);
+            int bonusSel = spUnitBonusEffect.getSelectedItemPosition();
+            int bonusEffect = bonusSel <= 0 ? -1 : (bonusSel - 1);
+            int regen = ncUnitRegen.isBlank() ? -1 : ncUnitRegen.getIntOr(-1);
+            int expSel = spUnitExplode.getSelectedItemPosition();
+            int explode = expSel == 1 ? 0 : (expSel == 2 ? 1 : -1);
+
+            boolean anySet = cost >= 0 || refreshTime >= 0 || maxHp > 0 || dmgMult > 0 || rateMult > 0
+                    || rateScale >= 1.0 || rateAdd >= 0.0 || maxRate >= 1.0
+                    || dmgScale >= 1.0 || dmgAdd >= 0.0 || maxDmg >= 1.0
+                    || multishot > 0 || pierce >= 0 || critPct >= 0 || critMult >= 1.5
+                    || splashRad >= 0 || splashPct >= 0 || bonusEffect >= 0 || regen >= 0 || explode >= 0;
+
+            String key = String.valueOf(info.id);
+            if (!anySet) {
+                plants.remove(key);
+                if (showToast) {
+                    Toast.makeText(context, info.name + " 各项均为留空，已恢复继承全局", Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                JSONObject ov = new JSONObject();
+                ov.put("cost", cost);
+                ov.put("refreshTime", refreshTime);
+                ov.put("maxHealth", maxHp);
+                ov.put("damageMult", dmgMult);
+                ov.put("fireRateMult", rateMult);
+                ov.put("fireRateScalePerShot", rateScale);
+                ov.put("fireRateAddPerShot", rateAdd);
+                ov.put("maxFireRateMult", maxRate);
+                ov.put("damageScalePerShot", dmgScale);
+                ov.put("damageAddPerShot", dmgAdd);
+                ov.put("maxDamageMult", maxDmg);
+                ov.put("multishotCount", multishot);
+                ov.put("pierceCount", pierce);
+                ov.put("critChancePct", critPct);
+                ov.put("critDamageMult", critMult);
+                ov.put("splashRadius", splashRad);
+                ov.put("splashDamagePct", splashPct);
+                ov.put("bonusEffect", bonusEffect);
+                ov.put("regenPerSec", regen);
+                ov.put("explodeOnDeath", explode);
+                plants.put(key, ov);
+                if (showToast) {
+                    Toast.makeText(context, "✓ 已保存「" + info.name + "」单体配置", Toast.LENGTH_SHORT).show();
+                }
+            }
+            refreshPlantOverrideChips();
+        } catch (JSONException ignored) {}
+    }
+
+    private void clearCurrentPlantOverride() {
+        JSONObject plants = config.optJSONObject("plants");
+        if (plants != null) {
+            plants.remove(String.valueOf(selectedPlantId));
+        }
+        loadSelectedPlantToFields();
+        refreshPlantOverrideChips();
+        CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
+        Toast.makeText(context, "已清除" + (info != null ? "「" + info.name + "」" : "当前植物") + "覆写", Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshPlantOverrideChips() {
+        if (plantOverrideChipsBox == null) return;
+        plantOverrideChipsBox.removeAllViews();
+        JSONObject plants = config.optJSONObject("plants");
+        int count = 0;
+        if (plants != null) {
+            Iterator<String> it = plants.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                int id;
+                try { id = Integer.parseInt(k); } catch (NumberFormatException e) { continue; }
+                CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(id);
+                String name = info != null ? info.name : ("#" + id);
+                Button chip = makePillButton("🌱 " + name, COLOR_CHIP_ACTIVE, COLOR_TEXT, 11.5f);
+                chip.setBackground(makeRoundRect(COLOR_CHIP_ACTIVE, COLOR_ACCENT, 14, 1f));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(2), dp(6), dp(2));
+                final int targetId = id;
+                chip.setOnClickListener(v -> {
+                    saveCurrentPlantOverride(false);
+                    selectedPlantId = targetId;
+                    etPlantSearch.setText("");
+                    refreshPlantSpinnerFilter("");
+                });
+                plantOverrideChipsBox.addView(chip, lp);
+                count++;
+            }
+        }
+        tvPlantOverrideEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+        if (btnScopePerPlant != null) {
+            btnScopePerPlant.setText(count > 0
+                    ? ("🎯 单体精调 (已改 " + count + " 种)")
+                    : "🎯 单体精调（49种独立配置）");
+        }
+    }
+
+    private void refreshZombieSpinnerFilter(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        filteredZombies.clear();
+        List<String> labels = new ArrayList<>();
+        int restorePos = 0;
+        for (CustomConfigCatalog.ZombieInfo z : CustomConfigCatalog.ZOMBIES) {
+            if (q.isEmpty() || z.name.toLowerCase(Locale.ROOT).contains(q) || String.valueOf(z.id).equals(q)) {
+                if (z.id == selectedZombieId) restorePos = filteredZombies.size();
+                filteredZombies.add(z);
+                labels.add(String.format(Locale.US, "#%02d  %s", z.id, z.name));
+            }
+        }
+        if (filteredZombies.isEmpty()) {
+            filteredZombies.add(CustomConfigCatalog.ZOMBIES[0]);
+            labels.add("#00  普通僵尸 (无匹配)");
+        }
+        suppressEvents = true;
+        try {
+            spZombieUnit.setAdapter(makeDarkAdapter(labels));
+            spZombieUnit.setSelection(restorePos);
+            selectedZombieId = filteredZombies.get(restorePos).id;
+        } finally {
+            suppressEvents = false;
+        }
+        loadSelectedZombieToFields();
+    }
+
+    private void loadSelectedZombieToFields() {
+        CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(selectedZombieId);
+        if (info == null) return;
+        tvZombieRef.setText(String.format(Locale.US,
+                "原版参考：本体生命 %d  |  防具：%s", info.baseBodyHp, info.armorNote));
+
+        JSONObject zombies = config.optJSONObject("zombies");
+        JSONObject ov = (zombies != null) ? zombies.optJSONObject(String.valueOf(info.id)) : null;
+        suppressEvents = true;
+        try {
+            setUnitInt(ncUnitZombieBodyHp, ov, "bodyHealth", 1);
+            setUnitDouble(ncUnitZombieHpMult, ov, "hpMult", 0.01);
+            setUnitDouble(ncUnitZombieSpeedMult, ov, "speedMult", 0.01);
+            setUnitDouble(ncUnitZombieDmgMult, ov, "damageMult", 0.01);
+        } finally {
+            suppressEvents = false;
+        }
+    }
+
+    private void saveCurrentZombieOverride(boolean showToast) {
+        CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(selectedZombieId);
+        if (info == null) return;
+        try {
+            JSONObject zombies = config.optJSONObject("zombies");
+            if (zombies == null) {
+                zombies = new JSONObject();
+                config.put("zombies", zombies);
+            }
+            int bodyHp = ncUnitZombieBodyHp.isBlank() ? -1 : ncUnitZombieBodyHp.getIntOr(-1);
+            double hpMult = ncUnitZombieHpMult.isBlank() ? -1.0 : ncUnitZombieHpMult.getDoubleOr(-1.0);
+            double spdMult = ncUnitZombieSpeedMult.isBlank() ? -1.0 : ncUnitZombieSpeedMult.getDoubleOr(-1.0);
+            double dmgMult = ncUnitZombieDmgMult.isBlank() ? -1.0 : ncUnitZombieDmgMult.getDoubleOr(-1.0);
+
+            String key = String.valueOf(info.id);
+            if (bodyHp <= 0 && hpMult <= 0 && spdMult <= 0 && dmgMult <= 0) {
+                zombies.remove(key);
+                if (showToast) {
+                    Toast.makeText(context, info.name + " 已恢复继承全局", Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                JSONObject ov = new JSONObject();
+                ov.put("bodyHealth", bodyHp);
+                ov.put("hpMult", hpMult);
+                ov.put("speedMult", spdMult);
+                ov.put("damageMult", dmgMult);
+                zombies.put(key, ov);
+                if (showToast) {
+                    Toast.makeText(context, "✓ 已保存「" + info.name + "」单体配置", Toast.LENGTH_SHORT).show();
+                }
+            }
+            refreshZombieOverrideChips();
+        } catch (JSONException ignored) {}
+    }
+
+    private void clearCurrentZombieOverride() {
+        JSONObject zombies = config.optJSONObject("zombies");
+        if (zombies != null) {
+            zombies.remove(String.valueOf(selectedZombieId));
+        }
+        loadSelectedZombieToFields();
+        refreshZombieOverrideChips();
+        CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(selectedZombieId);
+        Toast.makeText(context, "已清除" + (info != null ? "「" + info.name + "」" : "当前僵尸") + "覆写", Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshZombieOverrideChips() {
+        if (zombieOverrideChipsBox == null) return;
+        zombieOverrideChipsBox.removeAllViews();
+        JSONObject zombies = config.optJSONObject("zombies");
+        int count = 0;
+        if (zombies != null) {
+            Iterator<String> it = zombies.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                int id;
+                try { id = Integer.parseInt(k); } catch (NumberFormatException e) { continue; }
+                CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(id);
+                String name = info != null ? info.name : ("#" + id);
+                Button chip = makePillButton("🧟 " + name, 0xFF33281A, COLOR_AMBER, 11.5f);
+                chip.setBackground(makeRoundRect(0xFF33281A, COLOR_AMBER, 14, 1f));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(0, dp(2), dp(6), dp(2));
+                final int targetId = id;
+                chip.setOnClickListener(v -> {
+                    saveCurrentZombieOverride(false);
+                    selectedZombieId = targetId;
+                    etZombieSearch.setText("");
+                    refreshZombieSpinnerFilter("");
+                });
+                zombieOverrideChipsBox.addView(chip, lp);
+                count++;
+            }
+        }
+        tvZombieOverrideEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+    }
+
+    // ==================== REUSABLE MODERN CONTROLS ====================
+
+    private final class NumberControl {
+        final EditText input;
+        final boolean isInteger;
+        final boolean allowBlank;
+        final double minVal;
+        final double maxVal;
+        final double step;
+        final Runnable onChange;
+        final List<Button> chips = new ArrayList<>();
+        final List<String> chipRawVals = new ArrayList<>();
+
+        NumberControl(EditText input, boolean isInteger, boolean allowBlank,
+                      double minVal, double maxVal, double step, Runnable onChange) {
+            this.input = input;
+            this.isInteger = isInteger;
+            this.allowBlank = allowBlank;
+            this.minVal = minVal;
+            this.maxVal = maxVal;
+            this.step = step;
+            this.onChange = onChange;
+        }
+
+        boolean isBlank() {
+            String s = input.getText().toString().trim();
+            return s.isEmpty();
+        }
+
+        void clear() {
+            input.setText("");
+            refreshChipHighlight();
+        }
+
+        void setIntValue(int v) {
+            int clamped = (int) Math.max(minVal, Math.min(maxVal, v));
+            input.setText(String.valueOf(clamped));
+            refreshChipHighlight();
+        }
+
+        void setDoubleValue(double v) {
+            double clamped = Math.max(minVal, Math.min(maxVal, v));
+            input.setText(formatNumber(clamped, isInteger));
+            refreshChipHighlight();
+        }
+
+        int getIntOr(int fallback) {
+            String s = input.getText().toString().trim();
+            if (s.isEmpty()) return fallback;
+            try {
+                double v = Double.parseDouble(s);
+                return (int) Math.round(Math.max(minVal, Math.min(maxVal, v)));
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+
+        double getDoubleOr(double fallback) {
+            String s = input.getText().toString().trim();
+            if (s.isEmpty()) return fallback;
+            try {
+                double v = Double.parseDouble(s);
+                return Math.max(minVal, Math.min(maxVal, v));
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+
+        void stepBy(double delta) {
+            double cur = isBlank() ? Math.max(minVal, Math.min(maxVal, 1.0)) : getDoubleOr(minVal);
+            double next = Math.max(minVal, Math.min(maxVal, cur + delta));
+            // Fix floating point rounding noise
+            next = Math.round(next * 100.0) / 100.0;
+            input.setText(formatNumber(next, isInteger));
+            refreshChipHighlight();
+            if (onChange != null) onChange.run();
+        }
+
+        void refreshChipHighlight() {
+            String cur = input.getText().toString().trim();
+            Double curNum = null;
+            if (!cur.isEmpty()) {
+                try { curNum = Double.parseDouble(cur); } catch (NumberFormatException ignored) {}
+            }
+            for (int i = 0; i < chips.size(); i++) {
+                String raw = chipRawVals.get(i);
+                boolean matched;
+                if (raw.isEmpty()) {
+                    matched = cur.isEmpty();
+                } else if (curNum != null) {
+                    try {
+                        matched = Math.abs(curNum - Double.parseDouble(raw)) < 0.005;
+                    } catch (NumberFormatException e) {
+                        matched = false;
+                    }
+                } else {
+                    matched = false;
+                }
+                Button b = chips.get(i);
+                b.setBackground(makeRoundRect(
+                        matched ? COLOR_CHIP_ACTIVE : COLOR_CHIP_BG,
+                        matched ? COLOR_ACCENT : COLOR_BORDER, 14, matched ? 1.1f : 0.7f));
+                b.setTextColor(matched ? Color.WHITE : COLOR_SUBTEXT);
+            }
+        }
+    }
+
+    private NumberControl addNumberControl(LinearLayout parent, String title, String hint,
+                                           boolean isInteger, boolean allowBlank,
+                                           double minVal, double maxVal, double step, String unitSuffix,
+                                           String[] chipLabels, String[] chipValues,
+                                           Runnable onChange) {
+        LinearLayout block = new LinearLayout(context);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(0, dp(5), 0, dp(7));
+
+        LinearLayout topRow = new LinearLayout(context);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout labelCol = new LinearLayout(context);
+        labelCol.setOrientation(LinearLayout.VERTICAL);
+        TextView tvTitle = new TextView(context);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(COLOR_TEXT);
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        labelCol.addView(tvTitle);
+        if (hint != null && !hint.isEmpty()) {
+            TextView tvHint = new TextView(context);
+            tvHint.setText(hint);
+            tvHint.setTextColor(COLOR_MUTED);
+            tvHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            labelCol.addView(tvHint);
+        }
+        topRow.addView(labelCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Stepper + Exact Input Group
+        LinearLayout stepper = new LinearLayout(context);
+        stepper.setOrientation(LinearLayout.HORIZONTAL);
+        stepper.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button btnMinus = makeStepButton("−");
+        EditText et = new EditText(context);
+        et.setTextColor(COLOR_TEXT);
+        et.setHintTextColor(COLOR_MUTED);
+        et.setHint(allowBlank ? "继承" : "0");
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        et.setGravity(Gravity.CENTER);
+        et.setSingleLine(true);
+        int inputType = InputType.TYPE_CLASS_NUMBER;
+        if (!isInteger) inputType |= InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        if (minVal < 0) inputType |= InputType.TYPE_NUMBER_FLAG_SIGNED;
+        et.setInputType(inputType);
+        et.setPadding(dp(6), dp(4), dp(6), dp(4));
+        et.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER_HI, 8, 1f));
+
+        Button btnPlus = makeStepButton("+");
+
+        stepper.addView(btnMinus, new LinearLayout.LayoutParams(dp(30), dp(32)));
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(dp(72), dp(32));
+        etLp.setMargins(dp(4), 0, dp(4), 0);
+        stepper.addView(et, etLp);
+        stepper.addView(btnPlus, new LinearLayout.LayoutParams(dp(30), dp(32)));
+
+        if (unitSuffix != null && !unitSuffix.isEmpty()) {
+            TextView tvU = new TextView(context);
+            tvU.setText(unitSuffix);
+            tvU.setTextColor(COLOR_SUBTEXT);
+            tvU.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tvU.setPadding(dp(4), 0, 0, 0);
+            stepper.addView(tvU);
+        }
+
+        topRow.addView(stepper);
+        block.addView(topRow);
+
+        NumberControl nc = new NumberControl(et, isInteger, allowBlank, minVal, maxVal, step, onChange);
+        btnMinus.setOnClickListener(v -> nc.stepBy(-step));
+        btnPlus.setOnClickListener(v -> nc.stepBy(step));
+        et.addTextChangedListener(new SimpleTextWatcher(() -> {
+            if (suppressEvents) return;
+            nc.refreshChipHighlight();
+            if (onChange != null) onChange.run();
+        }));
+
+        if (chipLabels != null && chipValues != null && chipLabels.length > 0) {
+            HorizontalScrollView hsv = new HorizontalScrollView(context);
+            hsv.setHorizontalScrollBarEnabled(false);
+            LinearLayout chipRow = new LinearLayout(context);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            chipRow.setPadding(0, dp(5), 0, 0);
+
+            for (int i = 0; i < chipLabels.length; i++) {
+                final String val = chipValues[i];
+                Button chip = makePillButton(chipLabels[i], COLOR_CHIP_BG, COLOR_SUBTEXT, 11);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.setMargins(0, 0, dp(5), 0);
+                chip.setOnClickListener(v -> {
+                    et.setText(val);
+                    nc.refreshChipHighlight();
+                    if (onChange != null) onChange.run();
+                });
+                nc.chips.add(chip);
+                nc.chipRawVals.add(val);
+                chipRow.addView(chip, clp);
+            }
+            hsv.addView(chipRow);
+            block.addView(hsv);
+        }
+
+        parent.addView(block);
+        return nc;
+    }
+
+    // ==================== UI FACTORY HELPERS ====================
+
+    private LinearLayout makePanel() {
+        LinearLayout p = new LinearLayout(context);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(0, 0, 0, dp(8));
+        return p;
+    }
+
+    private LinearLayout makeCard(String title, String subtitle, int accentColor) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(makeRoundRect(COLOR_CARD, COLOR_BORDER, 13, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, dp(10));
+        card.setLayoutParams(lp);
+
+        LinearLayout titleBar = new LinearLayout(context);
+        titleBar.setOrientation(LinearLayout.HORIZONTAL);
+        titleBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        View dot = new View(context);
+        dot.setBackground(makeRoundRect(accentColor, accentColor, 3, 0f));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(4), dp(15));
+        dlp.setMargins(0, 0, dp(7), 0);
+        titleBar.addView(dot, dlp);
+
+        TextView tvTitle = new TextView(context);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(accentColor);
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        titleBar.addView(tvTitle);
+        card.addView(titleBar);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView tvSub = new TextView(context);
+            tvSub.setText(subtitle);
+            tvSub.setTextColor(COLOR_MUTED);
+            tvSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+            tvSub.setPadding(dp(11), dp(2), 0, dp(6));
+            card.addView(tvSub);
+        } else {
+            View sp = new View(context);
+            card.addView(sp, new LinearLayout.LayoutParams(1, dp(4)));
+        }
+        return card;
+    }
+
+    private Switch addSwitchRow(LinearLayout parent, String title, String subtitle) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(5), 0, dp(5));
+
+        LinearLayout col = new LinearLayout(context);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView tv = new TextView(context);
+        tv.setText(title);
+        tv.setTextColor(COLOR_TEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        tv.setTypeface(null, Typeface.BOLD);
+        col.addView(tv);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView sub = new TextView(context);
+            sub.setText(subtitle);
+            sub.setTextColor(COLOR_MUTED);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.6f);
+            col.addView(sub);
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch sw = new Switch(context);
+        sw.setPadding(dp(8), 0, 0, 0);
+        row.addView(sw);
+        parent.addView(row);
+        return sw;
+    }
+
+    private Spinner addSpinnerRow(LinearLayout parent, String label, String[] items) {
+        TextView tv = new TextView(context);
+        tv.setText(label);
+        tv.setTextColor(COLOR_TEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setPadding(0, dp(5), 0, dp(4));
+        parent.addView(tv);
+
+        Spinner sp = makeStyledSpinner();
+        List<String> list = new ArrayList<>();
+        for (String s : items) list.add(s);
+        sp.setAdapter(makeDarkAdapter(list));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        lp.setMargins(0, 0, 0, dp(4));
+        parent.addView(sp, lp);
+        return sp;
+    }
+
+    private Spinner makeStyledSpinner() {
+        Spinner sp = new Spinner(context, Spinner.MODE_DIALOG);
+        sp.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER_HI, 9, 1f));
+        sp.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return sp;
+    }
+
+    private ArrayAdapter<String> makeDarkAdapter(List<String> items) {
+        return new ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, items) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(position, convertView, parent);
+                tv.setTextColor(COLOR_TEXT);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                tv.setPadding(dp(4), dp(4), dp(4), dp(4));
+                return tv;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
+                tv.setTextColor(0xFF1B2E22);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+                return tv;
+            }
+        };
+    }
+
+    private EditText makeSearchInput(String hint) {
+        EditText et = new EditText(context);
+        et.setHint(hint);
+        et.setTextColor(COLOR_TEXT);
+        et.setHintTextColor(COLOR_MUTED);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        et.setSingleLine(true);
+        et.setPadding(dp(10), dp(8), dp(10), dp(8));
+        et.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER, 9, 1f));
+        return et;
+    }
+
+    private TextView makePreviewBanner() {
+        TextView tv = new TextView(context);
+        tv.setTextColor(0xFFFFECB3);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        tv.setLineSpacing(dp(3), 1f);
+        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tv.setBackground(makeRoundRect(COLOR_CARD_HERO, COLOR_AMBER, 10, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(2));
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private TextView makeNoteText(String text) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setTextColor(COLOR_SUBTEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f);
+        tv.setPadding(dp(2), dp(3), dp(2), dp(4));
+        return tv;
+    }
+
+    private Button makeStepButton(String label) {
+        Button b = new Button(context);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(COLOR_TEXT);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setBackground(makeRoundRect(COLOR_CHIP_BG, COLOR_BORDER, 8, 1f));
+        return b;
+    }
+
+    private Button makePillButton(String text, int bgColor, int textColor, float textSp) {
+        Button b = new Button(context);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(textColor);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setBackground(makeRoundRect(bgColor, COLOR_BORDER, 14, bgColor == Color.TRANSPARENT ? 0f : 0.8f));
+        return b;
+    }
+
+    private Button makeActionButton(String text, int bgColor, int textColor) {
+        Button b = new Button(context);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(textColor);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setPadding(dp(10), dp(6), dp(10), dp(6));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setBackground(makeRoundRect(bgColor, COLOR_BORDER, 10, 1f));
+        return b;
+    }
+
+    private LinearLayout makeRow(int topDp, int bottomDp) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(topDp), 0, dp(bottomDp));
+        return row;
+    }
+
+    private void addLiveToolBtn(LinearLayout row, String label, int bgColor, int textColor, Runnable action) {
+        Button b = makeActionButton(label, bgColor, textColor);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        if (row.getChildCount() > 0) lp.setMargins(dp(8), 0, 0, 0);
+        row.addView(b, lp);
+    }
+
+    private void setUnitInt(NumberControl nc, JSONObject ov, String key, int minValid) {
+        if (ov != null && ov.has(key)) {
+            int val = ov.optInt(key, -1);
+            if (val >= minValid) {
+                nc.setIntValue(val);
+                return;
+            }
+        }
+        nc.clear();
+    }
+
+    private void setUnitDouble(NumberControl nc, JSONObject ov, String key, double minValid) {
+        if (ov != null && ov.has(key)) {
+            double val = ov.optDouble(key, -1.0);
+            if (val >= minValid) {
+                nc.setDoubleValue(val);
+                return;
+            }
+        }
+        nc.clear();
+    }
+
+    private static String formatNumber(double v, boolean isInteger) {
+        if (isInteger) return String.valueOf((int) Math.round(v));
+        if (Math.abs(v - Math.round(v)) < 0.005) {
+            return String.format(Locale.US, "%.1f", v);
+        }
+        String s = String.format(Locale.US, "%.2f", v);
+        if (s.endsWith("0")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
+    private GradientDrawable makeRoundRect(int fillColor, int strokeColor, int radiusDp, float strokeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fillColor);
+        d.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0f && strokeColor != Color.TRANSPARENT) {
+            d.setStroke(Math.max(1, (int) (strokeDp * context.getResources().getDisplayMetrics().density)), strokeColor);
+        }
+        return d;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * context.getResources().getDisplayMetrics().density);
+    }
+
+    private static int clampInt(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    private static final class SimpleTextWatcher implements TextWatcher {
+        private final Runnable callback;
+        SimpleTextWatcher(Runnable callback) { this.callback = callback; }
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        @Override public void afterTextChanged(Editable s) { callback.run(); }
     }
 }

@@ -22,13 +22,50 @@ enum class CustomGameplayMode : int32_t
 	SANDBOX_FUN = 4      // 爽玩沙盒模式
 };
 
+enum class ZombieSpawnPoolMode : int32_t
+{
+	VANILLA = 0,         // 原版出怪池
+	ALL_STARS = 1,       // 全图鉴大乱斗（自动按地形适配）
+	BASIC_SWARM = 2,     // 纯基础尸潮（普僵/路障/铁桶/撑杆）
+	ELITE_ARMOR = 3,     // 高甲精英团（铁桶/铁门/橄榄/舞王/冰车/扶梯/巨人）
+	GARGANTUAR_RUSH = 4  // 巨人狂潮（巨人/红眼巨人/小鬼/投篮车）
+};
+
+enum class PlantBonusEffect : int32_t
+{
+	NONE = 0,            // 无附加特效
+	CHILL = 1,           // 寒冰减速
+	BUTTER = 2,          // 黄油定身
+	FIREBALL = 3,        // 烈焰火球（豌豆类自动升级火球+溅射）
+	KNOCKBACK = 4,       // 强力击退
+	HYPNOTIZE = 5        // 25% 概率魅惑僵尸
+};
+
 struct PlantStatOverride
 {
-	int32_t cost = -1;          // -1 = 未单独覆盖，>=0 = 指定阳光花费
-	int32_t refreshTime = -1;   // -1 = 未单独覆盖，>=0 = 冷却(厘秒, 100 = 1秒)
-	int32_t maxHealth = -1;     // -1 = 未单独覆盖，>0 = 指定生命值
-	float damageMult = -1.0f;   // <0 = 未单独覆盖，>0 = 单体伤害倍率
-	float fireRateMult = -1.0f; // <0 = 未单独覆盖，>0 = 单体射速倍率
+	int32_t cost = -1;                  // -1 = 未单独覆盖，>=0 = 指定阳光花费
+	int32_t refreshTime = -1;           // -1 = 未单独覆盖，>=0 = 冷却(厘秒, 100 = 1秒)
+	int32_t maxHealth = -1;             // -1 = 未单独覆盖，>0 = 指定生命值
+	float damageMult = -1.0f;           // <0 = 继承全局，>0 = 单体基础伤害倍率
+	float fireRateMult = -1.0f;         // <0 = 继承全局，>0 = 单体基础攻速倍率
+
+	// Advanced dynamic scaling & combat overrides (<0 or <=0 = inherit global)
+	float fireRateScalePerShot = -1.0f; // <0 = 继承全局，1.0..5.0 = 每发射一次攻速乘倍
+	float fireRateAddPerShot = -1.0f;   // <0 = 继承全局，0.0..50.0 = 每发射一次攻速增加
+	float maxFireRateMult = -1.0f;      // <0 = 继承全局，1.0..500.0 = 动态攻速上限
+	float damageScalePerShot = -1.0f;   // <0 = 继承全局，1.0..5.0 = 每发射一次伤害乘倍
+	float damageAddPerShot = -1.0f;     // <0 = 继承全局，0.0..500.0 = 每发射一次伤害增加
+	float maxDamageMult = -1.0f;        // <0 = 继承全局，1.0..1000.0 = 动态伤害上限
+
+	int32_t critChancePct = -1;         // <0 = 继承全局，0..100 = 暴击率(%)
+	float critDamageMult = -1.0f;       // <0 = 继承全局，1.5..20.0 = 暴击伤害倍率
+	int32_t multishotCount = 0;         // <=0 = 继承全局，1..10 = 单次连发子弹数
+	int32_t pierceCount = -1;           // <0 = 继承全局，0..99 = 穿透次数(99=无限穿透)
+	int32_t splashRadius = -1;          // <0 = 继承全局，0..200 = 额外溅射半径(像素)
+	int32_t splashDamagePct = -1;       // <0 = 继承全局，0..100 = 额外溅射伤害百分比
+	int32_t bonusEffect = -1;           // <0 = 继承全局，0..5 = PlantBonusEffect
+	int32_t regenPerSec = -1;           // <0 = 继承全局，0..5000 = 每秒自动回血
+	int32_t explodeOnDeath = -1;        // -1 = 继承全局，0 = 关闭，1 = 开启阵亡自爆
 };
 
 struct ZombieStatOverride
@@ -37,6 +74,29 @@ struct ZombieStatOverride
 	float hpMult = -1.0f;       // <0 = 未单独覆盖，>0 = 单体生命/防具倍率
 	float speedMult = -1.0f;    // <0 = 未单独覆盖，>0 = 单体移速倍率
 	float damageMult = -1.0f;   // <0 = 未单独覆盖，>0 = 单体啃咬伤害倍率
+};
+
+struct EffectivePlantAdvancedStats
+{
+	float baseFireRateMult = 1.0f;
+	float fireRateScalePerShot = 1.0f;
+	float fireRateAddPerShot = 0.0f;
+	float maxFireRateMult = 100.0f;
+
+	float baseDamageMult = 1.0f;
+	float damageScalePerShot = 1.0f;
+	float damageAddPerShot = 0.0f;
+	float maxDamageMult = 500.0f;
+
+	int32_t critChancePct = 0;
+	float critDamageMult = 2.0f;
+	int32_t multishotCount = 1;
+	int32_t pierceCount = 0;
+	int32_t splashRadius = 0;
+	int32_t splashDamagePct = 50;
+	int32_t bonusEffect = 0;
+	int32_t regenPerSec = 0;
+	bool explodeOnDeath = false;
 };
 
 struct CustomGameplayConfig
@@ -49,27 +109,56 @@ struct CustomGameplayConfig
 	int32_t gameplayMode = static_cast<int32_t>(CustomGameplayMode::CLASSIC);
 
 	// Level & Gameplay Rules
-	int32_t initialSun = -1;            // -1 = vanilla, else 0..9990
-	float gameSpeed = 1.0f;             // 0.5..4.0
+	int32_t initialSun = -1;            // -1 = vanilla, else 0..99990
+	bool unlimitedSun = false;          // true = 无限阳光（种植不扣阳光且始终允许种植）
+	int32_t sunCap = 9990;              // 9990..99990
+	float gameSpeed = 1.0f;             // 0.5..5.0
 	bool autoCollectSun = false;        // Auto collect sun & coins
 	bool noCooldown = false;            // Instant seed refresh
-	float cooldownMult = 1.0f;          // 0.1..3.0
-	float sunDropIntervalMult = 1.0f;   // 0.2..3.0 (lower = faster sky sun)
-	int32_t sunValuePercent = 100;      // 50..400 (%)
+	float cooldownMult = 1.0f;          // 0.05..3.0
+	float sunDropIntervalMult = 1.0f;   // 0.1..3.0 (lower = faster sky sun)
+	int32_t sunValuePercent = 100;      // 50..1000 (%)
 	int32_t seedSlotsOverride = 0;      // 0 = vanilla, 6..10 = override
-	float waveDensityMult = 1.0f;       // 0.3..4.0 (zombie points per wave)
-	float waveCountMult = 1.0f;         // 0.5..2.0 (number of waves)
 
-	// Global Plant Multipliers
-	float plantCostMult = 1.0f;         // 0.0..3.0
-	float plantHpMult = 1.0f;           // 0.2..10.0
-	float plantDamageMult = 1.0f;       // 0.2..10.0
-	float plantFireRateMult = 1.0f;     // 0.2..5.0
+	// Detailed Level Configuration
+	int32_t exactWaveCount = 0;         // 0 = use waveCountMult, 1..100 = exact total wave count
+	float waveCountMult = 1.0f;         // 0.2..5.0
+	float waveDensityMult = 1.0f;       // 0.2..10.0 (zombie points per wave)
+	float firstWaveDelayMult = 1.0f;    // 0.1..3.0
+	float waveIntervalMult = 1.0f;      // 0.1..3.0
+	int32_t zombieSpawnPoolMode = 0;    // 0..4 ZombieSpawnPoolMode
+	bool freePlantAnywhere = false;     // 无视水池/屋顶/墓碑/弹坑/冰道/未铺草地限制自由种植
+	bool disableFog = false;            // 迷雾关卡永久去雾
+	bool disableGraves = false;         // 禁止生成墓碑
+	bool infiniteMowers = false;        // 无限小推车（全行配置且触发后立即补车）
+
+	// Global Plant Base Multipliers (uncapped)
+	float plantCostMult = 1.0f;         // 0.0..5.0
+	float plantHpMult = 1.0f;           // 0.1..100.0
+	float plantDamageMult = 1.0f;       // 0.1..100.0
+	float plantFireRateMult = 1.0f;     // 0.1..100.0
+
+	// Global Plant Advanced Mechanics
+	float plantFireRateScalePerShot = 1.0f; // 1.0..5.0
+	float plantFireRateAddPerShot = 0.0f;   // 0.0..50.0
+	float plantMaxFireRateMult = 100.0f;    // 1.0..500.0
+	float plantDamageScalePerShot = 1.0f;   // 1.0..5.0
+	float plantDamageAddPerShot = 0.0f;     // 0.0..500.0
+	float plantMaxDamageMult = 500.0f;      // 1.0..1000.0
+	int32_t plantCritChancePct = 0;         // 0..100
+	float plantCritDamageMult = 2.0f;       // 1.5..20.0
+	int32_t plantMultishotCount = 1;        // 1..10
+	int32_t plantPierceCount = 0;           // 0..99 (99 = infinite)
+	int32_t plantSplashRadius = 0;          // 0..200
+	int32_t plantSplashDamagePct = 50;      // 0..100
+	int32_t plantBonusEffect = 0;           // 0..5
+	int32_t plantRegenPerSec = 0;           // 0..5000
+	bool plantExplodeOnDeath = false;
 
 	// Global Zombie Multipliers
-	float zombieHpMult = 1.0f;          // 0.2..10.0
-	float zombieSpeedMult = 1.0f;       // 0.2..4.0
-	float zombieDamageMult = 1.0f;      // 0.2..10.0
+	float zombieHpMult = 1.0f;          // 0.1..50.0
+	float zombieSpeedMult = 1.0f;       // 0.1..6.0
+	float zombieDamageMult = 1.0f;      // 0.1..50.0
 
 	// Per-unit Overrides
 	PlantStatOverride plants[MAX_PLANT_TYPES];
@@ -85,8 +174,15 @@ void SyncCustomConfigToGameThread();
 // Instant in-game helper actions (queued from UI thread, executed on game thread)
 void RequestAddSun(int32_t amount);
 void RequestRefreshCooldowns();
+void RequestSkipToNextWave();
+void RequestKillAllZombies();
+void RequestHealAllPlants();
+
 int32_t ConsumePendingAddSun();
 bool ConsumePendingRefreshCooldowns();
+bool ConsumePendingSkipToNextWave();
+bool ConsumePendingKillAllZombies();
+bool ConsumePendingHealAllPlants();
 bool ConsumePendingViewportRefresh();
 
 // Hot-path queries (game thread only, reads lock-free snapshot)
@@ -97,6 +193,13 @@ CustomGameplayMode GetEffectiveGameplayMode();
 float GetEffectiveGameSpeed();
 bool IsAutoCollectEnabled();
 bool IsNoCooldownEnabled();
+bool IsUnlimitedSunEnabled();
+int32_t GetEffectiveSunCap();
+bool IsFreePlantAnywhereEnabled();
+bool IsDisableFogEnabled();
+bool IsDisableGravesEnabled();
+bool IsInfiniteMowersEnabled();
+ZombieSpawnPoolMode GetEffectiveZombieSpawnPoolMode();
 
 int32_t GetEffectiveInitialSun(int32_t vanillaSun);
 int32_t GetEffectiveSunValue(int32_t vanillaValue);
@@ -104,12 +207,18 @@ int32_t GetEffectiveSunDropCountdown(int32_t vanillaCountdown);
 int32_t GetEffectiveSeedSlots(int32_t vanillaSlots, int32_t maxAvailable);
 int32_t GetEffectiveWaveCount(int32_t vanillaWaves, int32_t maxWaves);
 int32_t GetEffectiveWavePoints(int32_t vanillaPoints);
+int32_t GetEffectiveFirstWaveCountdown(int32_t vanillaCountdown);
+int32_t GetEffectiveWaveIntervalCountdown(int32_t vanillaCountdown);
 
 int32_t GetEffectivePlantCost(SeedType seedType, int32_t vanillaCost);
 int32_t GetEffectivePlantRefreshTime(SeedType seedType, int32_t vanillaRefresh);
 int32_t GetEffectivePlantMaxHealth(SeedType seedType, int32_t vanillaHp);
 int32_t GetEffectivePlantLaunchRate(SeedType seedType, int32_t vanillaRate);
 int32_t GetEffectivePlantDamage(SeedType sourceSeedType, int32_t vanillaDamage);
+
+EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType);
+float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount);
+float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit = nullptr);
 
 int32_t GetEffectiveZombieHealth(ZombieType zombieType, int32_t vanillaHp, bool isBody);
 float GetEffectiveZombieSpeed(ZombieType zombieType, float vanillaVelX);

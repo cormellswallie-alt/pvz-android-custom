@@ -681,7 +681,7 @@ AttachmentHolder::~AttachmentHolder()
 
 void AttachmentHolder::InitializeHolder()
 {
-	mAttachments.DataArrayInitialize(1024U, "attachments");
+	mAttachments.DataArrayInitialize(4096U, "attachments");
 }
 
 void AttachmentHolder::DisposeHolder()

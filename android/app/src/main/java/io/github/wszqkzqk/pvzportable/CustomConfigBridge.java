@@ -30,6 +30,9 @@ public final class CustomConfigBridge {
     public static native String nativeGetConfigJson();
     public static native void nativeAddSun(int amount);
     public static native void nativeRefreshCooldowns();
+    public static native void nativeSkipToNextWave();
+    public static native void nativeKillAllZombies();
+    public static native void nativeHealAllPlants();
 
     public static File getConfigFile(Context context) {
         File dir = context.getExternalFilesDir(null);
@@ -45,7 +48,11 @@ public final class CustomConfigBridge {
             obj.put("enabled", true);
             obj.put("stretchFullscreen", true);
             obj.put("gameplayMode", 0);
+
+            // Level & economy rules
             obj.put("initialSun", -1);
+            obj.put("unlimitedSun", false);
+            obj.put("sunCap", 9990);
             obj.put("gameSpeed", 1.0);
             obj.put("autoCollectSun", false);
             obj.put("noCooldown", false);
@@ -53,14 +60,43 @@ public final class CustomConfigBridge {
             obj.put("sunDropIntervalMult", 1.0);
             obj.put("sunValuePercent", 100);
             obj.put("seedSlotsOverride", 0);
-            obj.put("waveDensityMult", 1.0);
-            obj.put("waveCountMult", 1.0);
 
+            // Detailed level rules
+            obj.put("exactWaveCount", 0);
+            obj.put("waveCountMult", 1.0);
+            obj.put("waveDensityMult", 1.0);
+            obj.put("firstWaveDelayMult", 1.0);
+            obj.put("waveIntervalMult", 1.0);
+            obj.put("zombieSpawnPoolMode", 0);
+            obj.put("freePlantAnywhere", false);
+            obj.put("disableFog", false);
+            obj.put("disableGraves", false);
+            obj.put("infiniteMowers", false);
+
+            // Global plant base stats
             obj.put("plantCostMult", 1.0);
             obj.put("plantHpMult", 1.0);
             obj.put("plantDamageMult", 1.0);
             obj.put("plantFireRateMult", 1.0);
 
+            // Global plant advanced mechanics
+            obj.put("plantFireRateScalePerShot", 1.0);
+            obj.put("plantFireRateAddPerShot", 0.0);
+            obj.put("plantMaxFireRateMult", 100.0);
+            obj.put("plantDamageScalePerShot", 1.0);
+            obj.put("plantDamageAddPerShot", 0.0);
+            obj.put("plantMaxDamageMult", 500.0);
+            obj.put("plantCritChancePct", 0);
+            obj.put("plantCritDamageMult", 2.0);
+            obj.put("plantMultishotCount", 1);
+            obj.put("plantPierceCount", 0);
+            obj.put("plantSplashRadius", 0);
+            obj.put("plantSplashDamagePct", 50);
+            obj.put("plantBonusEffect", 0);
+            obj.put("plantRegenPerSec", 0);
+            obj.put("plantExplodeOnDeath", false);
+
+            // Global zombie stats
             obj.put("zombieHpMult", 1.0);
             obj.put("zombieSpeedMult", 1.0);
             obj.put("zombieDamageMult", 1.0);
@@ -148,7 +184,34 @@ public final class CustomConfigBridge {
         }
     }
 
-    private static JSONObject ensureAllKeys(JSONObject src) {
+    public static boolean trySkipToNextWave() {
+        try {
+            nativeSkipToNextWave();
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static boolean tryKillAllZombies() {
+        try {
+            nativeKillAllZombies();
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static boolean tryHealAllPlants() {
+        try {
+            nativeHealAllPlants();
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static JSONObject ensureAllKeys(JSONObject src) {
         JSONObject def = createDefaultConfig();
         if (src == null) return def;
         try {
