@@ -20,6 +20,7 @@
  */
 
 #include <climits>
+#include <cmath>
 #include <format>
 
 #include "Plant.h"
@@ -677,10 +678,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 		break;
 
 	case ZombieType::ZOMBIE_IMP:
-		if (!IsOnBoard())
-		{
-			PlayZombieReanim("anim_walk", ReanimLoopType::REANIM_LOOP, 0, 12.0f);
-		}
+		PlayZombieReanim("anim_walk", ReanimLoopType::REANIM_LOOP, 0, 12.0f);
 		if (mApp->IsIZombieLevel())
 		{
 			mBodyHealth = 70;
@@ -1235,7 +1233,6 @@ void Zombie::PickRandomSpeed()
 		}
 	}
 
-	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -2305,6 +2302,10 @@ void Zombie::UpdateZombieImp()
 		mVelZ -= THOWN_ZOMBIE_GRAVITY;
 		mAltitude += mVelZ;
 		mPosX -= mVelX;
+		if (mPosX < -40.0f)
+		{
+			mPosX = -40.0f;
+		}
 
 		float aDiffY = GetPosYBasedOnRow(mRow) - mPosY;
 		mPosY += aDiffY;
@@ -2914,7 +2915,6 @@ void Zombie::PlayZombieReanim(const char* theTrackName, ReanimLoopType theLoopTy
 	{
 		mOriginalAnimRate = theAnimRate;
 	}
-	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -4129,16 +4129,20 @@ void Zombie::UpdateZombieWalking()
 		if (IsBouncingPogo() || mZombiePhase == ZombiePhase::PHASE_BALLOON_FLYING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_RIDING ||
 			mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL || mZombieType == ZombieType::ZOMBIE_CATAPULT)
 		{
-			aSpeed = mVelX;
+			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
 			}
 		}
-		else if (mZombieType == ZombieType::ZOMBIE_ZAMBONI || mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_IN_JUMP ||
-			IsBobsledTeamWithSled() || mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT || mZombiePhase == ZombiePhase::PHASE_SNORKEL_INTO_POOL)
+		else if (mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT)
 		{
 			aSpeed = mVelX;
+		}
+		else if (mZombieType == ZombieType::ZOMBIE_ZAMBONI || mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_IN_JUMP ||
+			IsBobsledTeamWithSled() || mZombiePhase == ZombiePhase::PHASE_SNORKEL_INTO_POOL)
+		{
+			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 		}
 		else if (aBodyReanim->TrackExists("_ground"))
 		{
@@ -4146,12 +4150,19 @@ void Zombie::UpdateZombieWalking()
 		}
 		else
 		{
-			aSpeed = mVelX;
+			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
 			}
 		}
+
+		// Guard against runaway velocity or single-tick teleportation across the lawn
+		if (!std::isfinite(aSpeed))
+		{
+			aSpeed = 0.0f;
+		}
+		aSpeed = std::clamp(aSpeed, -20.0f, 20.0f);
 
 		if (IsWalkingBackwards() || mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
 		{
@@ -4160,6 +4171,11 @@ void Zombie::UpdateZombieWalking()
 		else
 		{
 			mPosX -= aSpeed;
+		}
+
+		if (mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING && mPosX < 10.0f)
+		{
+			mPosX = 10.0f;
 		}
 
 		if (mZombieType == ZombieType::ZOMBIE_FOOTBALL && mFromWave != Zombie::ZOMBIE_WAVE_WINNER)
@@ -4214,11 +4230,18 @@ void Zombie::UpdateZombieWalking()
 
 		if (doWalk)
 		{
-			float aSpeed = mVelX;
+			float aSpeed = (mZombiePhase == ZombiePhase::PHASE_POLEVAULTER_IN_VAULT)
+				? mVelX
+				: PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 			if (IsMovingAtChilledSpeed())
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
 			}
+			if (!std::isfinite(aSpeed))
+			{
+				aSpeed = 0.0f;
+			}
+			aSpeed = std::clamp(aSpeed, -20.0f, 20.0f);
 
 			if (IsWalkingBackwards())
 			{
@@ -4227,6 +4250,11 @@ void Zombie::UpdateZombieWalking()
 			else
 			{
 				mPosX -= aSpeed;
+			}
+
+			if (mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING && mPosX < 10.0f)
+			{
+				mPosX = 10.0f;
 			}
 		}
 	}
@@ -4558,6 +4586,17 @@ void Zombie::CheckForBoardEdge()
 		return;
 	}
 
+	// Hypnotized, underground, mid-air thrown imps, bungee, and boss zombies must never trigger ZombiesWon
+	if (mMindControlled ||
+		mZombieType == ZombieType::ZOMBIE_BUNGEE ||
+		mZombieType == ZombieType::ZOMBIE_BOSS ||
+		mZombiePhase == ZombiePhase::PHASE_IMP_GETTING_THROWN ||
+		mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING ||
+		mZombiePhase == ZombiePhase::PHASE_DIGGER_RISING)
+	{
+		return;
+	}
+
 	int aEdgeX = BOARD_EDGE;
 	if (mZombieType == ZombieType::ZOMBIE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
 	{
@@ -4580,6 +4619,21 @@ void Zombie::CheckForBoardEdge()
 		}
 		else
 		{
+			// Safety intercept: if a ready/rolling-in lawn mower still guards this row, mow the zombie instead of unfair game over
+			for (LawnMower* aMower : mBoard->mLawnMowers)
+			{
+				if (!aMower->mDead && aMower->mRow == mRow &&
+					(aMower->mMowerState == LawnMowerState::MOWER_READY || aMower->mMowerState == LawnMowerState::MOWER_ROLLING_IN))
+				{
+					if (aMower->mMowerState == LawnMowerState::MOWER_ROLLING_IN)
+					{
+						aMower->mMowerState = LawnMowerState::MOWER_READY;
+						aMower->mPosX = -21.0f;
+					}
+					aMower->MowZombie(this);
+					return;
+				}
+			}
 			mBoard->ZombiesWon(this);
 		}
 	}
@@ -6703,7 +6757,8 @@ void Zombie::UpdateAnimSpeed()
 			if (aDistance >= 1e-6f)
 			{
 				float aOneOverSpeed = aBodyReanim->mFrameCount / aDistance;
-				float aAnimRate = mVelX * aOneOverSpeed * 47.0f / mScaleZombie;
+				float aEffectiveVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
+				float aAnimRate = aEffectiveVelX * aOneOverSpeed * 47.0f / mScaleZombie;
 				ApplyAnimRate(aAnimRate);
 			}
 		}
@@ -6827,7 +6882,6 @@ void Zombie::StopEating()
 		ShowDoorArms(true);
 	}
 
-	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -7551,7 +7605,6 @@ void Zombie::ApplyChill(bool theIsIceTrap)
 	}
 	mChilledCounter = std::max(aChillTime, mChilledCounter);
 
-	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 
@@ -8437,7 +8490,6 @@ void Zombie::HitIceTrap()
 	}
 
 	TakeDamage(20, 1U);
-	mVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
 	UpdateAnimSpeed();
 }
 

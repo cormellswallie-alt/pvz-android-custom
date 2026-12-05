@@ -21,6 +21,7 @@
 
 #include <time.h>
 #include <algorithm>
+#include <cmath>
 #include <SDL3/SDL.h>
 #include <format>
 #include <memory>
@@ -1089,6 +1090,21 @@ void Board::ApplyLiveCustomLevelRules(bool theFromLoadGame)
 		PvzCustom::IsCustomActive() && PvzCustom::GetActiveConfig().initialSun >= 0)
 	{
 		mSunMoney = PvzCustom::GetEffectiveInitialSun(mSunMoney);
+	}
+
+	// 5. Heal any previously corrupted zombie mVelX from older saves & live-refresh walk animation speed
+	for (Zombie* aZombie : mZombies)
+	{
+		if (aZombie->mDead)
+			continue;
+		if (!std::isfinite(aZombie->mVelX) || std::abs(aZombie->mVelX) > 10.0f)
+		{
+			aZombie->PickRandomSpeed();
+		}
+		else
+		{
+			aZombie->UpdateAnimSpeed();
+		}
 	}
 }
 
