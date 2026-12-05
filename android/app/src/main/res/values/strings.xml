@@ -1,26 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">植物大战僵尸 自定义版</string>
-    <string name="app_subtitle">PvZ 安卓原生移植 · 支持自定义玩法与全单位数值调节</string>
+    <string name="app_title_v3">植物大战僵尸 自定义版 V3.0</string>
+    <string name="app_subtitle">多资源包自由选择 · 跨版本共享存档 · 全单位自定义数值</string>
 
     <!-- 状态提示 -->
-    <string name="status_ready">✅ 游戏资源已就绪，点击下方按钮立即开始游戏！</string>
-    <string name="status_missing">⚠ 尚未检测到游戏资源包（main.pak 与 properties/）\n请选择你的 PC 原版资源压缩包或目录，导入后即可畅玩。</string>
-    <string name="status_extracting">正在释放内置配置与检测资源，请稍候…</string>
+    <string name="status_ready">✅ 当前资源包已就绪，点击上方绿色按钮立即开玩！</string>
+    <string name="status_bundled_ready">📦 当前选中内置资源包，点击上方启动按钮将自动释放并直进游戏！</string>
+    <string name="status_missing">⚠ 当前槽位尚未导入资源包（main.pak 与 properties/）\n点击下方导入你的 PC 资源包，或切换到已内置的资源包。</string>
+    <string name="status_extracting">正在初始化 V3.0 多资源包引擎，请稍候…</string>
 
     <!-- 区块标题 -->
-    <string name="section_status_checklist">环境与资源自检</string>
+    <string name="section_pack_selector">选择游戏资源包（三版自由切换）</string>
+    <string name="pack_selector_help">点击下方任意资源包即可自由切换；切换时将自动清理引擎渲染缓存防花屏，所有版本默认共享同一份 userdata/ 存档。</string>
+    <string name="cb_skip_lobby">记住当前选择，下次打开直进游戏（局内点 ⚙ 自定义 可随时切回）</string>
+    <string name="btn_clean_inactive">🧹 清理未启用包释放空间</string>
+
+    <string name="section_status_checklist">当前包与环境自检</string>
     <string name="section_custom_gameplay">自定义玩法与数值引擎</string>
     <string name="custom_gameplay_desc">已内置默认自定义配置文件，支持 5 种玩法模式（含随机植物盲盒/狂暴极速/极限尸潮）、关卡参数、以及全 49 种植物与 33 种僵尸的全局及单体数值调整。游戏内可随时点右下角悬浮按钮实时修改。</string>
 
-    <string name="section_import_resources">导入游戏资源（支持中文年度版 / Steam 版）</string>
-    <string name="import_help">选择包含合法 PC 原版 main.pak 和 properties/ 目录的 ZIP 压缩包或文件夹。导入完成后将自动检测并生成中文/年度版文本兼容补丁（pvz-portable.xml），修复图鉴与按钮文字显示。</string>
-    <string name="btn_pick_zip">📦 从 ZIP 压缩包导入资源</string>
-    <string name="btn_pick_dir">📂 从文件夹导入资源</string>
-    <string name="btn_fix_compat">🔧 检测并生成中文/年度版兼容补丁</string>
+    <string name="section_import_resources">导入 / 替换自定义资源包（写入当前选中槽位）</string>
+    <string name="import_help">支持导入包含 main.pak + properties/ 或解包目录的 ZIP / 文件夹至当前选中槽位，导入后自动检测版本并生成中文/年度版兼容补丁（pvz-portable.xml）。</string>
+    <string name="btn_pick_zip">📦 从 ZIP 压缩包导入到当前槽位</string>
+    <string name="btn_pick_dir">📂 从文件夹导入到当前槽位</string>
+    <string name="btn_fix_compat">🔧 检测并重建兼容补丁</string>
 
-    <string name="section_save_data">游戏存档导入 / 导出（可选）</string>
-    <string name="save_data_help">兼容 PC 原版及多平台存档（userdata/），可随时备份或迁移进度。</string>
+    <string name="section_save_data">共享游戏存档导入 / 导出（可选）</string>
+    <string name="save_data_help">全部资源包共享同一份 userdata/ 进度，兼容 PC 原版及多平台存档，可随时备份或迁移。</string>
     <string name="btn_export_save">📤 导出存档备份 (ZIP)</string>
     <string name="btn_import_save_zip">📥 从 ZIP 恢复存档</string>
     <string name="btn_import_save_dir">📁 从目录导入存档</string>
@@ -29,7 +36,7 @@
     <string name="btn_launch_game">▶ 启动植物大战僵尸</string>
 
     <!-- 反馈提示 -->
-    <string name="import_success">资源导入成功！</string>
+    <string name="import_success">资源包导入成功！</string>
     <string name="import_failed">导入失败：%1$s</string>
     <string name="export_success">存档导出成功！</string>
     <string name="export_failed">导出失败：%1$s</string>
@@ -37,6 +44,6 @@
     <string name="save_import_success">存档导入成功！</string>
 
     <!-- 桌面长按快捷方式 -->
-    <string name="shortcut_manage_data">资源与玩法管理</string>
-    <string name="shortcut_manage_data_long">管理游戏资源、存档与自定义玩法</string>
+    <string name="shortcut_manage_data">切换资源包与管理</string>
+    <string name="shortcut_manage_data_long">打开 V3.0 资源包自由选择与存档管理大厅</string>
 </resources>

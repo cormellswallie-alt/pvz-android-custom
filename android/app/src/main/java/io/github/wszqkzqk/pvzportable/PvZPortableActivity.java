@@ -3,20 +3,8 @@
  *
  * SPDX-License-Identifier: LGPL-3.0-or-later
  *
- * This file is part of PvZ-Portable.
- *
- * PvZ-Portable is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * PvZ-Portable is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
+ * V3.0 Android Game Activity running in isolated :game process with dynamic -resdir / -savedir
+ * support so multiple resource packs can be freely switched with zero stale native state.
  */
 
 package io.github.wszqkzqk.pvzportable;
@@ -26,6 +14,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -47,23 +37,60 @@ import java.io.File;
 
 public class PvZPortableActivity extends SDLActivity {
     private static final String TAG = "PvZPortable";
+    public static final String EXTRA_PACK_ID = "pvz_pack_id";
+    public static final String EXTRA_PACK_NAME = "pvz_pack_name";
+    public static final String EXTRA_RES_DIR = "pvz_res_dir";
+    public static final String EXTRA_SAVE_DIR = "pvz_save_dir";
+
     private OnBackInvokedCallback mBackCallback;
+    private File mActiveResDir;
+    private File mActiveSaveDir;
+    private String mActivePackId;
+    private String mActivePackName;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         File extDir = getExternalFilesDir(null);
         if (extDir != null && !extDir.exists()) extDir.mkdirs();
-        Log.i(TAG, "Resource dir: " + (extDir != null ? extDir.getAbsolutePath() : "null"));
 
-        // Auto-deploy built-in default custom config & optional bundled game_resources/
+        // Ensure default custom config & legacy migration
         BundledAssetsManager.ensureDefaultsAndBundledResources(this);
 
-        if (!hasGameResources(extDir)) {
+        // Resolve active resource pack directory (-resdir) and shared save directory (-savedir)
+        Intent intent = getIntent();
+        String extraRes = intent != null ? intent.getStringExtra(EXTRA_RES_DIR) : null;
+        String extraSave = intent != null ? intent.getStringExtra(EXTRA_SAVE_DIR) : null;
+        mActivePackId = intent != null ? intent.getStringExtra(EXTRA_PACK_ID) : null;
+        mActivePackName = intent != null ? intent.getStringExtra(EXTRA_PACK_NAME) : null;
+
+        mActiveSaveDir = (extraSave != null && !extraSave.isEmpty()) ? new File(extraSave) : extDir;
+        if (extraRes != null && !extraRes.isEmpty()) {
+            mActiveResDir = new File(extraRes);
+        } else {
+            ResourcePackManager.PackInfo active = ResourcePackManager.getActivePack(this);
+            if (active != null) {
+                mActivePackId = active.id;
+                mActivePackName = active.name;
+                mActiveResDir = ResourcePackManager.getPackDir(this, active.id);
+            }
+        }
+
+        if (!ResourcePackManager.hasValidPackFiles(mActiveResDir)) {
             super.onCreate(savedInstanceState);
-            startActivity(new Intent(this, ResourceImportActivity.class));
+            Intent lobby = new Intent(this, ResourceImportActivity.class);
+            lobby.putExtra(ResourceImportActivity.EXTRA_FORCE_LOBBY, true);
+            startActivity(lobby);
             finish();
             return;
         }
+
+        if (mActivePackId != null && !mActivePackId.isEmpty()) {
+            ResourcePackManager.markPackLaunched(this, mActivePackId);
+        }
+
+        Log.i(TAG, "Launching pack [" + mActivePackId + " / " + mActivePackName + "] resdir="
+                + mActiveResDir.getAbsolutePath() + " savedir="
+                + (mActiveSaveDir != null ? mActiveSaveDir.getAbsolutePath() : "null"));
 
         super.onCreate(savedInstanceState);
         hideSystemUI();
@@ -77,6 +104,38 @@ public class PvZPortableActivity extends SDLActivity {
                 mBackCallback
             );
         }
+    }
+
+    @Override
+    protected String[] getArguments() {
+        if (mActiveResDir != null && mActiveSaveDir != null) {
+            return new String[] {
+                "-resdir", mActiveResDir.getAbsolutePath(),
+                "-savedir", mActiveSaveDir.getAbsolutePath()
+            };
+        }
+        return new String[0];
+    }
+
+    /**
+     * Cleanly navigates back to the V3.0 pack selector lobby (main process)
+     * and shuts down this :game process so switching resource packs boots a pristine engine.
+     */
+    public void openPackSwitcherAndExitGame() {
+        Intent intent = new Intent(this, ResourceImportActivity.class);
+        intent.putExtra(ResourceImportActivity.EXTRA_FORCE_LOBBY, true);
+        intent.putExtra(ResourceImportActivity.EXTRA_FROM_GAME, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(intent);
+        finish();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(0);
+        }, 180);
+    }
+
+    public String getActivePackDisplayName() {
+        return (mActivePackName != null && !mActivePackName.isEmpty()) ? mActivePackName : "当前资源包";
     }
 
     @Override
@@ -206,13 +265,13 @@ public class PvZPortableActivity extends SDLActivity {
 
     private void setupImeLayoutAdjustment() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING); // legacy adjustPan is inert with edge-to-edge on R+
+            getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             View content = findViewById(android.R.id.content);
             content.setOnApplyWindowInsetsListener((v, insets) -> {
                 int shift = 0;
                 if (insets.isVisible(WindowInsets.Type.ime()) && mTextEdit != null) {
                     int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
-                    View dummyEdit = mTextEdit; // DummyEdit is package-private, access via View
+                    View dummyEdit = mTextEdit;
                     if (dummyEdit.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
                         RelativeLayout.LayoutParams p = (RelativeLayout.LayoutParams) dummyEdit.getLayoutParams();
                         shift = Math.max(0, p.topMargin + p.height - (v.getHeight() - imeBottom));
@@ -237,12 +296,5 @@ public class PvZPortableActivity extends SDLActivity {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
         }
         super.setRequestedOrientation(requestedOrientation);
-    }
-
-    private static boolean hasGameResources(File dir) {
-        if (dir == null || !dir.isDirectory()) return false;
-        File pak = new File(dir, "main.pak");
-        File props = new File(dir, "properties");
-        return pak.exists() && props.isDirectory();
     }
 }

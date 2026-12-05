@@ -638,11 +638,19 @@ public final class CustomSettingsDialog {
             row.addView(bRefresh, lp);
             toolCard.addView(row);
 
-            Button bResMgr = makeActionButton("📦 打开资源与存档管理页（导入中文资源 / 备份存档）", 0xFF37474F);
+            String activePackLabel = (context instanceof PvZPortableActivity)
+                    ? ((PvZPortableActivity) context).getActivePackDisplayName()
+                    : "当前资源包";
+            Button bResMgr = makeActionButton("🔄 切换资源包 / 打开 V3.0 管理大厅（当前：" + activePackLabel + "）", 0xFF37474F);
             bResMgr.setOnClickListener(v -> {
                 dialog.dismiss();
-                Intent intent = new Intent(context, ResourceImportActivity.class);
-                context.startActivity(intent);
+                if (context instanceof PvZPortableActivity) {
+                    ((PvZPortableActivity) context).openPackSwitcherAndExitGame();
+                } else {
+                    Intent intent = new Intent(context, ResourceImportActivity.class);
+                    intent.putExtra(ResourceImportActivity.EXTRA_FORCE_LOBBY, true);
+                    context.startActivity(intent);
+                }
             });
             LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

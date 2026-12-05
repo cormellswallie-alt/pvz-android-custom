@@ -54,8 +54,11 @@ afterEvaluate {
     }
 }
 
-// Version from git, mirroring archlinux/PKGBUILD's pkgver(); fall back to 0.1/1 without git or tags.
+// Version from explicit -PpvzVersionName or git tags; fall back to 0.1/1 without git or tags.
 def gitVersionName = {
+    if (project.hasProperty('pvzVersionName') && project.pvzVersionName.toString().trim()) {
+        return project.pvzVersionName.toString().trim()
+    }
     try {
         // providers.exec: plain exec is rejected at configuration time by Gradle 9's configuration cache.
         def text = providers.exec {

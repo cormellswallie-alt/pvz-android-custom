@@ -1,7 +1,8 @@
 /*
- * Java port of scripts/make-compat-overrides.py.
- * Automatically detects non-1.2.0.1073 GOTY main.pak (e.g. Chinese GOTY 1.1.0.1056 or Steam 1.2.0.1096)
- * and generates properties/pvz-portable.xml so Almanac descriptions, Restart button, and Dave's sell price render properly.
+ * Java port of scripts/make-compat-overrides.py with edition auto-detection.
+ * Automatically detects non-1.2.0.1073 GOTY resources (e.g. Chinese GOTY 1.1.0.1056 or Steam 1.2.0.1096)
+ * from either loose properties/LawnStrings.txt or main.pak, and generates properties/pvz-portable.xml
+ * so Almanac descriptions, Restart button, and Dave's sell price render properly.
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
@@ -9,12 +10,11 @@ package io.github.wszqkzqk.pvzportable;
 
 import android.util.Log;
 
-import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -45,22 +45,59 @@ public final class CompatOverrideGenerator {
         }
     }
 
+    public static final class EditionInfo {
+        public final String label;
+        public final boolean isChinese;
+        public final boolean needsCompatOverride;
+
+        public EditionInfo(String label, boolean isChinese, boolean needsCompatOverride) {
+            this.label = label;
+            this.isChinese = isChinese;
+            this.needsCompatOverride = needsCompatOverride;
+        }
+    }
+
+    public static EditionInfo detectEdition(File gameDir) {
+        if (gameDir == null || !gameDir.isDirectory()) {
+            return new EditionInfo("未知资源", false, false);
+        }
+        try {
+            Map<String, String> strings = loadStringsFromGameDir(gameDir);
+            if (strings == null || strings.isEmpty()) {
+                return new EditionInfo("自定义 / 解包资源", false, false);
+            }
+            boolean hasCjk = detectCjk(strings);
+            boolean has1096Keys = strings.containsKey("RESTART_LEVEL_BUTTON")
+                    && strings.containsKey("NOT_ENCOUNTERED_YET_DESCRIPTION")
+                    && strings.containsKey("CRAZY_DAVE_1700");
+
+            if (hasCjk && has1096Keys) {
+                return new EditionInfo("中文年度版 (1.1.0.1056 ZH / 兼容模式)", true, true);
+            } else if (hasCjk) {
+                return new EditionInfo("中文版 / 汉化改版资源", true, false);
+            } else if (has1096Keys) {
+                return new EditionInfo("Steam / 多语言年度版 (1.2.0.1096)", false, true);
+            } else {
+                return new EditionInfo("英文原版 GOTY (1.2.0.1073 EN)", false, false);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "detectEdition failed: " + e.getMessage());
+            return new EditionInfo("自定义资源包", false, false);
+        }
+    }
+
     public static Result generateIfNeeded(File gameDir, boolean force) {
         if (gameDir == null) return new Result(false, 0, "目录不可用");
-        File pakFile = new File(gameDir, "main.pak");
         File outFile = new File(new File(gameDir, "properties"), "pvz-portable.xml");
 
-        if (!pakFile.exists()) {
-            return new Result(false, 0, "未找到 main.pak");
-        }
         if (outFile.exists() && !force) {
             return new Result(false, 0, "兼容补丁已存在");
         }
 
         try {
-            Map<String, String> strings = loadStringsFromPak(pakFile);
+            Map<String, String> strings = loadStringsFromGameDir(gameDir);
             if (strings == null) {
-                return new Result(false, 0, "未在 main.pak 中找到 LawnStrings.txt");
+                return new Result(false, 0, "未在资源包中找到 LawnStrings.txt");
             }
             Map<String, String> overrides = buildOverrides(strings);
             if (overrides.isEmpty()) {
@@ -73,6 +110,63 @@ public final class CompatOverrideGenerator {
             Log.w(TAG, "Compat override check skipped: " + e.getMessage());
             return new Result(false, 0, "兼容检测跳过：" + e.getMessage());
         }
+    }
+
+    private static Map<String, String> loadStringsFromGameDir(File gameDir) throws IOException {
+        // 1. Prefer loose properties/LawnStrings.txt (case-insensitive) since loose files override main.pak
+        File propsDir = findChildIgnoreCase(gameDir, "properties");
+        if (propsDir != null && propsDir.isDirectory()) {
+            File loose = findChildIgnoreCase(propsDir, "LawnStrings.txt");
+            if (loose != null && loose.isFile() && loose.length() > 0) {
+                byte[] raw = readAllBytes(loose);
+                return parseLawnStrings(decodeText(raw));
+            }
+        }
+        // 2. Fallback to main.pak
+        File pakFile = findChildIgnoreCase(gameDir, "main.pak");
+        if (pakFile != null && pakFile.isFile()) {
+            return loadStringsFromPak(pakFile);
+        }
+        return null;
+    }
+
+    private static File findChildIgnoreCase(File dir, String name) {
+        if (dir == null || !dir.isDirectory()) return null;
+        File exact = new File(dir, name);
+        if (exact.exists()) return exact;
+        File[] children = dir.listFiles();
+        if (children == null) return null;
+        for (File c : children) {
+            if (name.equalsIgnoreCase(c.getName())) return c;
+        }
+        return null;
+    }
+
+    private static byte[] readAllBytes(File file) throws IOException {
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.min(file.length(), 4 * 1024 * 1024))) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = fis.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        }
+    }
+
+    private static boolean detectCjk(Map<String, String> strings) {
+        int checked = 0;
+        for (String v : strings.values()) {
+            if (v == null) continue;
+            for (int i = 0; i < v.length(); i++) {
+                char c = v.charAt(i);
+                if (c >= 0x4E00 && c <= 0x9FFF) {
+                    return true;
+                }
+            }
+            if (++checked > 80) break;
+        }
+        return false;
     }
 
     private static byte[] readXor(RandomAccessFile raf, int len) throws IOException {

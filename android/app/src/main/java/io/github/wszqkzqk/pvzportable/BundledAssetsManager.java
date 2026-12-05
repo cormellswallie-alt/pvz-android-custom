@@ -1,5 +1,6 @@
 /*
- * Auto-extracts bundled default configuration and optional packaged game assets from APK assets.
+ * Auto-extracts bundled default configuration, migrates v0.2.0 legacy resources into V3.0 packs/,
+ * and retains compatibility with legacy single-pack assets/game_resources/.
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
@@ -17,7 +18,7 @@ import java.io.InputStream;
 public final class BundledAssetsManager {
     private static final String TAG = "PvzBundledAssets";
     private static final String DEFAULTS_ASSET_DIR = "pvz_defaults";
-    private static final String RESOURCES_ASSET_DIR = "game_resources";
+    private static final String LEGACY_RESOURCES_ASSET_DIR = "game_resources";
 
     private BundledAssetsManager() {}
 
@@ -44,34 +45,35 @@ public final class BundledAssetsManager {
             }
         }
 
-        // 2. If APK contains bundled game_resources/main.pak and external resources are missing, auto-extract
-        if (!hasGameResources(extDir) && hasBundledGameResources(am)) {
-            Log.i(TAG, "Bundled game resources detected in APK assets; extracting...");
-            if (copyAssetTree(am, RESOURCES_ASSET_DIR, extDir)) {
-                result.extractedBundledGameResources = hasGameResources(extDir);
-                Log.i(TAG, "Bundled game resources extracted: " + result.extractedBundledGameResources);
-            }
-        }
+        // 2. Migrate any v0.2.0 root resources into packs/
+        ResourcePackManager.migrateLegacyIfNeeded(context);
 
-        // 3. Auto-generate Chinese/Steam GOTY compatibility XML override if needed
-        if (hasGameResources(extDir)) {
-            CompatOverrideGenerator.Result compat = CompatOverrideGenerator.generateIfNeeded(extDir, false);
-            result.generatedCompatOverrides = compat.generated;
+        // 3. Backward-compatibility: if APK uses legacy game_resources/ and no multi-pack manifest exists
+        if (!ResourcePackManager.hasBundledPacks(context) && hasLegacyBundledGameResources(am)) {
+            File pack1Dir = ResourcePackManager.getPackDir(context, "pack1");
+            if (pack1Dir != null && !ResourcePackManager.hasValidPackFiles(pack1Dir)) {
+                Log.i(TAG, "Legacy bundled game_resources detected; extracting into packs/pack1...");
+                if (copyAssetTree(am, LEGACY_RESOURCES_ASSET_DIR, pack1Dir)) {
+                    result.extractedBundledGameResources = ResourcePackManager.hasValidPackFiles(pack1Dir);
+                    if (result.extractedBundledGameResources) {
+                        CompatOverrideGenerator.Result compat = CompatOverrideGenerator.generateIfNeeded(pack1Dir, false);
+                        result.generatedCompatOverrides = compat.generated;
+                        ResourcePackManager.saveCustomImportMeta(context, "pack1", "内置资源包", pack1Dir);
+                    }
+                }
+            }
         }
 
         return result;
     }
 
     public static boolean hasGameResources(File dir) {
-        if (dir == null || !dir.isDirectory()) return false;
-        File pak = new File(dir, "main.pak");
-        File props = new File(dir, "properties");
-        return pak.exists() && props.isDirectory();
+        return ResourcePackManager.hasValidPackFiles(dir);
     }
 
-    public static boolean hasBundledGameResources(AssetManager am) {
+    public static boolean hasLegacyBundledGameResources(AssetManager am) {
         try {
-            String[] entries = am.list(RESOURCES_ASSET_DIR);
+            String[] entries = am.list(LEGACY_RESOURCES_ASSET_DIR);
             if (entries == null) return false;
             boolean hasPak = false;
             boolean hasProps = false;

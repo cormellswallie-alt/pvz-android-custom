@@ -16,8 +16,8 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textSize="26sp"
+            android:text="@string/app_title_v3"
+            android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="#FFF1F8E9"
             android:layout_marginTop="4dp"
@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/app_subtitle"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textColor="#FFA5D6A7"
             android:gravity="center"
             android:layout_marginBottom="14dp" />
@@ -38,22 +38,116 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:text="@string/btn_launch_game"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="#FFFFFFFF"
             android:background="@drawable/bg_btn_primary"
             android:enabled="false"
-            android:layout_marginBottom="12dp" />
-
-        <ProgressBar
-            android:id="@+id/progress_bar"
-            style="?android:attr/progressBarStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:visibility="gone"
             android:layout_marginBottom="10dp" />
 
-        <!-- 卡片 1：环境与资源自检 -->
+        <!-- 实时释放/导入进度条 -->
+        <LinearLayout
+            android:id="@+id/progress_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card"
+            android:padding="12dp"
+            android:visibility="gone"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/progress_detail_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/status_extracting"
+                android:textSize="12sp"
+                android:textColor="#FFFFE082"
+                android:layout_marginBottom="6dp" />
+
+            <ProgressBar
+                android:id="@+id/progress_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:max="100"
+                android:progress="0" />
+        </LinearLayout>
+
+        <!-- 卡片 1：V3.0 三版资源包自由选择 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_pack_selector"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFCC80"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/pack_selector_help"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="#FFB0BEC5"
+                android:layout_marginBottom="10dp" />
+
+            <!-- 动态生成资源包选择卡片 -->
+            <LinearLayout
+                android:id="@+id/pack_list_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <CheckBox
+                android:id="@+id/cb_skip_lobby"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/cb_skip_lobby"
+                android:textSize="12sp"
+                android:textColor="#FFC8E6C9"
+                android:buttonTint="#FF66BB6A"
+                android:layout_marginTop="4dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="6dp">
+
+                <Button
+                    android:id="@+id/btn_fix_compat"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_fix_compat"
+                    android:textSize="12sp"
+                    android:textColor="#FFFFE082"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:layout_marginEnd="6dp" />
+
+                <Button
+                    android:id="@+id/btn_clean_inactive"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_clean_inactive"
+                    android:textSize="12sp"
+                    android:textColor="#FFCFD8DC"
+                    android:background="@drawable/bg_btn_secondary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 卡片 2：当前包与环境自检 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -89,7 +183,7 @@
                 android:textColor="#FFC8E6C9" />
         </LinearLayout>
 
-        <!-- 卡片 2：自定义玩法与数值引擎 -->
+        <!-- 卡片 3：自定义玩法与数值引擎 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -128,7 +222,7 @@
                 android:background="@drawable/bg_btn_accent" />
         </LinearLayout>
 
-        <!-- 卡片 3：导入游戏资源 -->
+        <!-- 卡片 4：导入 / 替换自定义资源包 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -138,6 +232,7 @@
             android:layout_marginBottom="12dp">
 
             <TextView
+                android:id="@+id/import_section_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/section_import_resources"
@@ -172,20 +267,10 @@
                 android:text="@string/btn_pick_dir"
                 android:textSize="14sp"
                 android:textColor="#FFFFFFFF"
-                android:background="@drawable/bg_btn_secondary"
-                android:layout_marginBottom="8dp" />
-
-            <Button
-                android:id="@+id/btn_fix_compat"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:text="@string/btn_fix_compat"
-                android:textSize="13sp"
-                android:textColor="#FFFFE082"
                 android:background="@drawable/bg_btn_secondary" />
         </LinearLayout>
 
-        <!-- 卡片 4：存档管理 -->
+        <!-- 卡片 5：共享存档管理 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

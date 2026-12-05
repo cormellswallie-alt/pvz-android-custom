@@ -456,3 +456,10 @@ build-*/
 
 # Game recordings
 *.dmo
+
+# Local release outputs & private bundled asset staging (never commit copyrighted game assets)
+dist/
+android/app/src/main/assets/game_resources/*
+!android/app/src/main/assets/game_resources/README.txt
+android/app/src/main/assets/resource_packs/*
+!android/app/src/main/assets/resource_packs/README.txt
