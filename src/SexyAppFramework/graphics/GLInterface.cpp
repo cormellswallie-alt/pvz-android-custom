@@ -29,6 +29,7 @@
 #include "graphics/Graphics.h"
 #include "graphics/MemoryImage.h"
 #include "SexyAppBase.h"
+#include "../../Custom/CustomConfig.h"
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -1241,17 +1242,25 @@ void GLInterface::UpdateViewport()
 
 	vw = width; vh = height;
 
-	// Letterbox to 4:3
-	if (width * 3 > height * 4)
+	// Letterbox to 4:3 only when full-screen stretch is disabled
+	if (!PvzCustom::IsStretchFullscreenEnabled())
 	{
-		vw = height * 4 / 3;
-		vx = (width - vw) / 2;
+		if (width * 3 > height * 4)
+		{
+			vw = height * 4 / 3;
+			vx = (width - vw) / 2;
+		}
+		else if (width * 3 < height * 4)
+		{
+			vh = width * 3 / 4;
+			vy = (height - vh) / 2;
+		}
 	}
-	else if (width * 3 < height * 4)
-	{
-		vh = width * 3 / 4;
-		vy = (height - vh) / 2;
-	}
+
+	// Clear full framebuffer before applying viewport so toggling modes never leaves artifacts
+	glViewport(0, 0, width, height);
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
 
 	glViewport(vx, vy, vw, vh);
 	mPresentationRect = Rect(

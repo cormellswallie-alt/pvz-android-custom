@@ -93,6 +93,7 @@ public class PvZPortableActivity extends SDLActivity {
                 + (mActiveSaveDir != null ? mActiveSaveDir.getAbsolutePath() : "null"));
 
         super.onCreate(savedInstanceState);
+        enableDisplayCutoutFullscreen();
         hideSystemUI();
         setupImeLayoutAdjustment();
         setupCustomFloatingButton();
@@ -242,7 +243,22 @@ public class PvZPortableActivity extends SDLActivity {
         SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK);
     }
 
+    private void enableDisplayCutoutFullscreen() {
+        Window window = getWindow();
+        if (window == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            window.setAttributes(lp);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+    }
+
     private void hideSystemUI() {
+        enableDisplayCutoutFullscreen();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Window window = getWindow();
             window.setDecorFitsSystemWindows(false);

@@ -43,6 +43,7 @@ public final class CustomConfigBridge {
         JSONObject obj = new JSONObject();
         try {
             obj.put("enabled", true);
+            obj.put("stretchFullscreen", true);
             obj.put("gameplayMode", 0);
             obj.put("initialSun", -1);
             obj.put("gameSpeed", 1.0);

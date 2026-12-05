@@ -72,6 +72,7 @@ public final class CustomSettingsDialog {
     private TextView tvGameSpeed;
     private Switch swAutoCollect;
     private Switch swNoCooldown;
+    private Switch swStretchFullscreen;
     private SeekBar sbCooldownMult;
     private TextView tvCooldownMult;
     private SeekBar sbSunDropMult;
@@ -301,12 +302,16 @@ public final class CustomSettingsDialog {
         rhythmCard.addView(tvGameSpeed);
         rhythmCard.addView(sbGameSpeed);
 
+        swStretchFullscreen = makeSwitch("全屏铺满显示（去除手机左右黑边）", checked -> {
+            if (!suppressListeners) putSafe("stretchFullscreen", checked);
+        });
         swAutoCollect = makeSwitch("自动收集阳光与金币", checked -> {
             if (!suppressListeners) putSafe("autoCollectSun", checked);
         });
         swNoCooldown = makeSwitch("植物无冷却（立即刷新）", checked -> {
             if (!suppressListeners) putSafe("noCooldown", checked);
         });
+        rhythmCard.addView(swStretchFullscreen);
         rhythmCard.addView(swAutoCollect);
         rhythmCard.addView(swNoCooldown);
 
@@ -696,6 +701,7 @@ public final class CustomSettingsDialog {
             setSeekByFloat(sbGameSpeed, config.optDouble("gameSpeed", 1.0), 0.5, 0.25);
             tvGameSpeed.setText(String.format(Locale.US, "游戏倍速：%.2fx", config.optDouble("gameSpeed", 1.0)));
 
+            swStretchFullscreen.setChecked(config.optBoolean("stretchFullscreen", true));
             swAutoCollect.setChecked(config.optBoolean("autoCollectSun", false));
             swNoCooldown.setChecked(config.optBoolean("noCooldown", false));
 

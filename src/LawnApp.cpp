@@ -60,6 +60,7 @@
 #include "PvzpLib/EffectSystem.h"
 #include "PvzpLib/FilterEffect.h"
 #include "graphics/Graphics.h"
+#include "graphics/GLInterface.h"
 #include "PvzpLib/PvzpStringFile.h"
 #include "Lawn/Widget/AlmanacDialog.h"
 #include "Lawn/Widget/NewUserDialog.h"
@@ -1556,6 +1557,13 @@ void LawnApp::UpdatePlayTimeStats()
 void LawnApp::UpdateFrames()
 {
 	PvzCustom::SyncCustomConfigToGameThread();
+
+	if (PvzCustom::ConsumePendingViewportRefresh() && mGLInterface && mWidgetManager)
+	{
+		mGLInterface->UpdateViewport();
+		mWidgetManager->Resize(mScreenBounds, mGLInterface->mPresentationRect);
+		mWidgetManager->MarkAllDirty();
+	}
 
 	if (mBoard && mGameScene == GameScenes::SCENE_PLAYING)
 	{

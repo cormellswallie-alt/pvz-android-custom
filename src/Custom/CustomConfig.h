@@ -45,6 +45,7 @@ struct CustomGameplayConfig
 	static constexpr int MAX_ZOMBIE_TYPES = 33;
 
 	bool enabled = true;
+	bool stretchFullscreen = true;      // true = 全屏铺满去除手机左右黑边, false = 4:3 原比例
 	int32_t gameplayMode = static_cast<int32_t>(CustomGameplayMode::CLASSIC);
 
 	// Level & Gameplay Rules
@@ -86,10 +87,12 @@ void RequestAddSun(int32_t amount);
 void RequestRefreshCooldowns();
 int32_t ConsumePendingAddSun();
 bool ConsumePendingRefreshCooldowns();
+bool ConsumePendingViewportRefresh();
 
 // Hot-path queries (game thread only, reads lock-free snapshot)
 const CustomGameplayConfig& GetActiveConfig();
 bool IsCustomActive();
+bool IsStretchFullscreenEnabled();
 CustomGameplayMode GetEffectiveGameplayMode();
 float GetEffectiveGameSpeed();
 bool IsAutoCollectEnabled();

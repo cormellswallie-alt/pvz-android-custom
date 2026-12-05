@@ -1,5 +1,6 @@
 {
   "enabled": true,
+  "stretchFullscreen": true,
   "gameplayMode": 0,
   "initialSun": -1,
   "gameSpeed": 1.0,

@@ -32,6 +32,7 @@ std::string gConfigFilePath;
 
 std::atomic<int32_t> gPendingAddSun{0};
 std::atomic<bool> gPendingRefreshCooldowns{false};
+std::atomic<bool> gPendingViewportRefresh{false};
 
 // ---- Minimal self-contained JSON parser ----
 class MiniJsonParser
@@ -296,6 +297,7 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		double dVal = 0.0;
 
 		if (key == "enabled" && p.ParseBool(bVal)) parsed.enabled = bVal;
+		else if (key == "stretchFullscreen" && p.ParseBool(bVal)) parsed.stretchFullscreen = bVal;
 		else if (key == "gameplayMode" && p.ParseNumber(dVal)) parsed.gameplayMode = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "initialSun" && p.ParseNumber(dVal)) parsed.initialSun = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "gameSpeed" && p.ParseNumber(dVal)) parsed.gameSpeed = static_cast<float>(dVal);
@@ -375,6 +377,7 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << std::fixed << std::setprecision(2);
 	os << "{\n";
 	os << "  \"enabled\": " << (c.enabled ? "true" : "false") << ",\n";
+	os << "  \"stretchFullscreen\": " << (c.stretchFullscreen ? "true" : "false") << ",\n";
 	os << "  \"gameplayMode\": " << c.gameplayMode << ",\n";
 	os << "  \"initialSun\": " << c.initialSun << ",\n";
 	os << "  \"gameSpeed\": " << c.gameSpeed << ",\n";
@@ -467,8 +470,11 @@ bool ApplyCustomConfigJson(const std::string& jsonStr, bool persistToDisk)
 		return false;
 
 	std::lock_guard<std::mutex> lock(gConfigMutex);
+	bool viewportChanged = (gStagedConfig.stretchFullscreen != parsed.stretchFullscreen);
 	gStagedConfig = parsed;
 	gStagedVersion.fetch_add(1, std::memory_order_release);
+	if (viewportChanged)
+		gPendingViewportRefresh.store(true, std::memory_order_release);
 
 	if (persistToDisk && !gConfigFilePath.empty())
 	{
@@ -519,6 +525,11 @@ bool ConsumePendingRefreshCooldowns()
 	return gPendingRefreshCooldowns.exchange(false, std::memory_order_acq_rel);
 }
 
+bool ConsumePendingViewportRefresh()
+{
+	return gPendingViewportRefresh.exchange(false, std::memory_order_acq_rel);
+}
+
 const CustomGameplayConfig& GetActiveConfig()
 {
 	return gActiveConfig;
@@ -527,6 +538,11 @@ const CustomGameplayConfig& GetActiveConfig()
 bool IsCustomActive()
 {
 	return gActiveConfig.enabled;
+}
+
+bool IsStretchFullscreenEnabled()
+{
+	return gActiveConfig.stretchFullscreen;
 }
 
 CustomGameplayMode GetEffectiveGameplayMode()
