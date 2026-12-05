@@ -144,6 +144,8 @@ public final class CustomSettingsDialog {
     private NumberControl ncGlobalDmgScale;
     private NumberControl ncGlobalDmgAdd;
     private NumberControl ncGlobalMaxDmg;
+    private NumberControl ncGlobalGrowthCd;
+    private NumberControl ncGlobalShotsPerStack;
     private TextView tvGlobalPreview;
     private NumberControl ncGlobalMultishot;
     private NumberControl ncGlobalPierce;
@@ -172,6 +174,8 @@ public final class CustomSettingsDialog {
     private NumberControl ncUnitDmgScale;
     private NumberControl ncUnitDmgAdd;
     private NumberControl ncUnitMaxDmg;
+    private NumberControl ncUnitGrowthCd;
+    private NumberControl ncUnitShotsPerStack;
     private TextView tvUnitPreview;
     private NumberControl ncUnitMultishot;
     private NumberControl ncUnitPierce;
@@ -737,19 +741,19 @@ public final class CustomSettingsDialog {
                 new String[]{"0.0", "0.5", "1.0", "1.5", "2.0"}, null);
         plantGlobalContainer.addView(gBase);
 
-        LinearLayout gDyn = makeCard("🔥 每次发射动态成长（越射越快 / 越射越痛）",
-                "单株植物每发射一次，攻速与伤害按倍率/增量持续叠加！", COLOR_AMBER);
-        ncGlobalRateScale = addNumberControl(gDyn, "每次发射·攻速乘倍 (×N)",
-                "填 2.0 = 每发射 1 次攻速翻倍（1x → 2x → 4x → 8x...）",
-                false, false, 1.0, 5.0, 0.1, "x",
-                new String[]{"关闭(1.0)", "×1.1", "×1.25", "×1.5", "×2.0", "×3.0"},
-                new String[]{"1.0", "1.1", "1.25", "1.5", "2.0", "3.0"},
+        LinearLayout gDyn = makeCard("🔥 动态叠层成长（越射越快 / 越射越痛）",
+                "单株植物按攻击轮次独立叠层（多头/连发每轮只计 1 次，可调冷却与所需轮次控制发育速度）", COLOR_AMBER);
+        ncGlobalRateScale = addNumberControl(gDyn, "每叠 1 层·攻速乘倍 (×N)",
+                "公式：基础×乘倍^层数 + 增量×层数；例如 ×1.15 = 每层攻速 +15%",
+                false, false, 1.0, 5.0, 0.05, "x",
+                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.15", "×1.25", "×1.5", "×2.0"},
+                new String[]{"1.0", "1.05", "1.1", "1.15", "1.25", "1.5", "2.0"},
                 this::updateGlobalPreview);
-        ncGlobalRateAdd = addNumberControl(gDyn, "每次发射·攻速线性增量 (+N)",
-                "填 0.5 = 每发射 1 次额外增加 +0.5 倍攻速",
-                false, false, 0.0, 50.0, 0.5, "x",
-                new String[]{"0", "+0.2", "+0.5", "+1.0", "+2.0", "+5.0"},
-                new String[]{"0.0", "0.2", "0.5", "1.0", "2.0", "5.0"},
+        ncGlobalRateAdd = addNumberControl(gDyn, "每叠 1 层·攻速线性增量 (+N)",
+                "每叠 1 层额外线性增加 +N 倍攻速（不与乘倍互相放大）",
+                false, false, 0.0, 50.0, 0.1, "x",
+                new String[]{"0", "+0.1", "+0.25", "+0.5", "+1.0", "+2.0"},
+                new String[]{"0.0", "0.1", "0.25", "0.5", "1.0", "2.0"},
                 this::updateGlobalPreview);
         ncGlobalMaxRate = addNumberControl(gDyn, "动态攻速成长上限",
                 "保护帧率同时允许最高 500x 极速弹幕",
@@ -757,23 +761,35 @@ public final class CustomSettingsDialog {
                 new String[]{"10x", "50x", "100x", "250x", "500x"},
                 new String[]{"10.0", "50.0", "100.0", "250.0", "500.0"},
                 this::updateGlobalPreview);
-        ncGlobalDmgScale = addNumberControl(gDyn, "每次发射·伤害乘倍 (×N)",
-                "填 1.5 = 每发射 1 次伤害 ×1.5 倍指数暴涨",
-                false, false, 1.0, 5.0, 0.1, "x",
-                new String[]{"关闭(1.0)", "×1.1", "×1.25", "×1.5", "×2.0", "×3.0"},
-                new String[]{"1.0", "1.1", "1.25", "1.5", "2.0", "3.0"},
+        ncGlobalDmgScale = addNumberControl(gDyn, "每叠 1 层·伤害乘倍 (×N)",
+                "公式：基础×乘倍^层数 + 增量×层数；例如 ×1.2 = 每层伤害 ×1.2 倍",
+                false, false, 1.0, 5.0, 0.05, "x",
+                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.2", "×1.35", "×1.5", "×2.0"},
+                new String[]{"1.0", "1.05", "1.1", "1.2", "1.35", "1.5", "2.0"},
                 this::updateGlobalPreview);
-        ncGlobalDmgAdd = addNumberControl(gDyn, "每次发射·伤害线性增量 (+N)",
-                "填 0.5 = 每发射 1 次伤害倍率 +0.5x",
-                false, false, 0.0, 500.0, 0.5, "x",
-                new String[]{"0", "+0.2", "+0.5", "+1.0", "+5.0", "+10.0"},
-                new String[]{"0.0", "0.2", "0.5", "1.0", "5.0", "10.0"},
+        ncGlobalDmgAdd = addNumberControl(gDyn, "每叠 1 层·伤害线性增量 (+N)",
+                "每叠 1 层额外线性增加 +N 倍伤害（不与乘倍互相放大）",
+                false, false, 0.0, 500.0, 0.1, "x",
+                new String[]{"0", "+0.1", "+0.25", "+0.5", "+1.0", "+5.0"},
+                new String[]{"0.0", "0.1", "0.25", "0.5", "1.0", "5.0"},
                 this::updateGlobalPreview);
         ncGlobalMaxDmg = addNumberControl(gDyn, "动态伤害成长上限",
                 "最高支持 1000x 伤害叠层上限",
                 false, false, 1.0, 1000.0, 50.0, "x",
                 new String[]{"50x", "100x", "500x", "1000x"},
                 new String[]{"50.0", "100.0", "500.0", "1000.0"},
+                this::updateGlobalPreview);
+        ncGlobalGrowthCd = addNumberControl(gDyn, "叠层冷却时间 (秒)",
+                "两次叠层最小间隔（默认 0.8s 防止高攻速滚雪球瞬间叠满；0 = 无冷却每轮叠）",
+                false, false, 0.0, 30.0, 0.2, "s",
+                new String[]{"无CD(0s)", "0.5s", "0.8s", "1.5s", "3.0s", "5.0s"},
+                new String[]{"0.0", "0.5", "0.8", "1.5", "3.0", "5.0"},
+                this::updateGlobalPreview);
+        ncGlobalShotsPerStack = addNumberControl(gDyn, "每攻击几轮叠 1 层",
+                "1 = 每轮叠 1 层；5 = 每攻击 5 轮叠 1 层（拉长发育曲线）",
+                true, false, 1, 100, 1, "轮",
+                new String[]{"1轮", "2轮", "5轮", "10轮", "20轮"},
+                new String[]{"1", "2", "5", "10", "20"},
                 this::updateGlobalPreview);
         tvGlobalPreview = makePreviewBanner();
         gDyn.addView(tvGlobalPreview);
@@ -885,37 +901,47 @@ public final class CustomSettingsDialog {
                 this::updateUnitPreview);
         plantUnitContainer.addView(uBase);
 
-        LinearLayout uDyn = makeCard("🔥 单体每次发射动态成长（留空 = 继承全局）",
-                "单株植物越射越快 / 越射越痛，实时下方预览曲线", COLOR_AMBER);
-        ncUnitRateScale = addNumberControl(uDyn, "每发攻速乘倍 (×N)", "1.0~5.0，例如填 2.0 = 每发射攻速翻倍",
-                false, true, 1.0, 5.0, 0.1, "x",
-                new String[]{"继承", "1.0(关)", "×1.2", "×1.5", "×2.0", "×3.0"},
-                new String[]{"", "1.0", "1.2", "1.5", "2.0", "3.0"},
+        LinearLayout uDyn = makeCard("🔥 单体动态叠层成长（留空 = 继承全局）",
+                "单株植物按攻击轮次独立成长，实时下方预览曲线", COLOR_AMBER);
+        ncUnitRateScale = addNumberControl(uDyn, "每层攻速乘倍 (×N)", "1.0~5.0，例如填 1.2 = 每叠 1 层攻速 ×1.2",
+                false, true, 1.0, 5.0, 0.05, "x",
+                new String[]{"继承", "1.0(关)", "×1.1", "×1.2", "×1.5", "×2.0"},
+                new String[]{"", "1.0", "1.1", "1.2", "1.5", "2.0"},
                 this::updateUnitPreview);
-        ncUnitRateAdd = addNumberControl(uDyn, "每发攻速增量 (+N)", "0~50x",
-                false, true, 0.0, 50.0, 0.5, "x",
-                new String[]{"继承", "0", "+0.5", "+1.0", "+3.0"},
-                new String[]{"", "0.0", "0.5", "1.0", "3.0"},
+        ncUnitRateAdd = addNumberControl(uDyn, "每层攻速增量 (+N)", "0~50x（线性独立叠加）",
+                false, true, 0.0, 50.0, 0.1, "x",
+                new String[]{"继承", "0", "+0.2", "+0.5", "+1.0", "+3.0"},
+                new String[]{"", "0.0", "0.2", "0.5", "1.0", "3.0"},
                 this::updateUnitPreview);
         ncUnitMaxRate = addNumberControl(uDyn, "动态攻速上限", "1~500x",
                 false, true, 1.0, 500.0, 20.0, "x",
                 new String[]{"继承", "30x", "100x", "250x", "500x"},
                 new String[]{"", "30.0", "100.0", "250.0", "500.0"},
                 this::updateUnitPreview);
-        ncUnitDmgScale = addNumberControl(uDyn, "每发伤害乘倍 (×N)", "1.0~5.0",
-                false, true, 1.0, 5.0, 0.1, "x",
-                new String[]{"继承", "1.0(关)", "×1.2", "×1.5", "×2.0"},
-                new String[]{"", "1.0", "1.2", "1.5", "2.0"},
+        ncUnitDmgScale = addNumberControl(uDyn, "每层伤害乘倍 (×N)", "1.0~5.0",
+                false, true, 1.0, 5.0, 0.05, "x",
+                new String[]{"继承", "1.0(关)", "×1.1", "×1.2", "×1.5", "×2.0"},
+                new String[]{"", "1.0", "1.1", "1.2", "1.5", "2.0"},
                 this::updateUnitPreview);
-        ncUnitDmgAdd = addNumberControl(uDyn, "每发伤害增量 (+N)", "0~500x",
-                false, true, 0.0, 500.0, 0.5, "x",
-                new String[]{"继承", "0", "+0.5", "+2.0", "+10.0"},
-                new String[]{"", "0.0", "0.5", "2.0", "10.0"},
+        ncUnitDmgAdd = addNumberControl(uDyn, "每层伤害增量 (+N)", "0~500x（线性独立叠加）",
+                false, true, 0.0, 500.0, 0.1, "x",
+                new String[]{"继承", "0", "+0.2", "+0.5", "+2.0", "+10.0"},
+                new String[]{"", "0.0", "0.2", "0.5", "2.0", "10.0"},
                 this::updateUnitPreview);
         ncUnitMaxDmg = addNumberControl(uDyn, "动态伤害上限", "1~1000x",
                 false, true, 1.0, 1000.0, 50.0, "x",
                 new String[]{"继承", "100x", "500x", "1000x"},
                 new String[]{"", "100.0", "500.0", "1000.0"},
+                this::updateUnitPreview);
+        ncUnitGrowthCd = addNumberControl(uDyn, "叠层冷却时间 (秒)", "留空=继承全局，0~30 秒（0 = 无CD）",
+                false, true, 0.0, 30.0, 0.2, "s",
+                new String[]{"继承", "0s", "0.5s", "0.8s", "2.0s", "5.0s"},
+                new String[]{"", "0.0", "0.5", "0.8", "2.0", "5.0"},
+                this::updateUnitPreview);
+        ncUnitShotsPerStack = addNumberControl(uDyn, "每攻击几轮叠 1 层", "留空=继承全局，1~100 轮",
+                true, true, 1, 100, 1, "轮",
+                new String[]{"继承", "1轮", "3轮", "5轮", "10轮"},
+                new String[]{"", "1", "3", "5", "10"},
                 this::updateUnitPreview);
         tvUnitPreview = makePreviewBanner();
         uDyn.addView(tvUnitPreview);
@@ -1320,6 +1346,8 @@ public final class CustomSettingsDialog {
             ncGlobalDmgScale.setDoubleValue(config.optDouble("plantDamageScalePerShot", 1.0));
             ncGlobalDmgAdd.setDoubleValue(config.optDouble("plantDamageAddPerShot", 0.0));
             ncGlobalMaxDmg.setDoubleValue(config.optDouble("plantMaxDamageMult", 500.0));
+            ncGlobalGrowthCd.setDoubleValue(config.optDouble("plantGrowthCooldownSec", 0.8));
+            ncGlobalShotsPerStack.setIntValue(config.optInt("plantShotsPerStack", 1));
 
             ncGlobalMultishot.setIntValue(config.optInt("plantMultishotCount", 1));
             ncGlobalPierce.setIntValue(config.optInt("plantPierceCount", 0));
@@ -1400,6 +1428,8 @@ public final class CustomSettingsDialog {
             config.put("plantDamageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
             config.put("plantDamageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
             config.put("plantMaxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
+            config.put("plantGrowthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.8));
+            config.put("plantShotsPerStack", ncGlobalShotsPerStack.getIntOr(1));
 
             config.put("plantMultishotCount", ncGlobalMultishot.getIntOr(1));
             config.put("plantPierceCount", ncGlobalPierce.getIntOr(0));
@@ -1456,38 +1486,44 @@ public final class CustomSettingsDialog {
 
     // ==================== DYNAMIC FORMULA PREVIEW ====================
 
-    private static double computeDynamicMult(double base, double scale, double add, double max, int shots) {
+    private static double computeDynamicMult(double base, double scale, double add, double max, int stacks) {
         double safeBase = Math.max(0.1, base);
         double safeMax = Math.max(safeBase, max);
-        if (shots <= 0) return safeBase;
-        double val = safeBase;
+        if (stacks <= 0) return safeBase;
+        double multPart = safeBase;
         if (scale > 1.0001) {
-            double denom = safeBase + add / (scale - 1.0);
-            double logTarget = Math.log(Math.max(safeMax + 10.0, 2.0) / Math.max(denom, 0.01));
+            double logTarget = Math.log(Math.max(safeMax + 10.0, 2.0) / Math.max(safeBase, 0.01));
             double maxSteps = logTarget / Math.log(scale);
-            if (shots > maxSteps + 2.0) return safeMax;
-            double rn = Math.pow(scale, shots);
-            val = safeBase * rn + add * (rn - 1.0) / (scale - 1.0);
-        } else if (add > 0.0) {
-            val += add * shots;
+            if (stacks > maxSteps + 2.0) {
+                multPart = safeMax;
+            } else {
+                multPart = safeBase * Math.pow(scale, stacks);
+            }
         }
+        double addPart = (add > 0.0) ? (add * stacks) : 0.0;
+        double val = multPart + addPart;
+        if (!Double.isFinite(val)) return safeMax;
         return Math.max(0.1, Math.min(safeMax, val));
     }
 
     private static String formatCurveLine(String icon, String label, double base, double scale, double add, double max) {
         double safeMax = Math.max(base, max);
         if (scale <= 1.0001 && add <= 0.0001) {
-            return String.format(Locale.US, "%s %s：恒定 %.2gx（未开启动态递增）", icon, label, base);
+            return String.format(Locale.US, "%s %s：恒定 %.2gx（未开启动态叠层）", icon, label, base);
         }
-        int[] samples = {0, 1, 2, 4, 7};
+        int[] samples = {0, 1, 3, 6, 10};
         StringBuilder sb = new StringBuilder();
         sb.append(icon).append(' ').append(label).append("：");
         for (int i = 0; i < samples.length; i++) {
             double v = computeDynamicMult(base, scale, add, safeMax, samples[i]);
             if (i > 0) sb.append(" → ");
-            sb.append(String.format(Locale.US, "第%d发 %.2gx", samples[i] + 1, v));
+            if (samples[i] == 0) {
+                sb.append(String.format(Locale.US, "初始 %.2gx", v));
+            } else {
+                sb.append(String.format(Locale.US, "%d层 %.2gx", samples[i], v));
+            }
         }
-        if (computeDynamicMult(base, scale, add, safeMax, 7) >= safeMax - 0.01) {
+        if (computeDynamicMult(base, scale, add, safeMax, 10) >= safeMax - 0.01) {
             sb.append(" (触顶)");
         }
         return sb.toString();
@@ -1505,7 +1541,16 @@ public final class CustomSettingsDialog {
         double dAdd = ncGlobalDmgAdd.getDoubleOr(0.0);
         double dMax = ncGlobalMaxDmg.getDoubleOr(500.0);
 
-        tvGlobalPreview.setText("📈 动态成长实时预览（单株植物连续发射轨迹）\n"
+        double growthCd = Math.max(0.0, ncGlobalGrowthCd.getDoubleOr(0.8));
+        int shotsPerStack = Math.max(1, ncGlobalShotsPerStack.getIntOr(1));
+        String pace = (growthCd > 0.005)
+                ? String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮且冷却 ≥ %s 秒叠 1 层（多头/连发植物每轮只计 1 次）",
+                        shotsPerStack, formatNumber(growthCd, false))
+                : String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮叠 1 层（无冷却；多头/连发植物每轮只计 1 次）",
+                        shotsPerStack);
+
+        tvGlobalPreview.setText("📈 动态成长实时预览（单株植物叠层曲线）\n"
+                + pace + "\n"
                 + formatCurveLine("⚡", "攻速", rBase, rScale, rAdd, rMax) + "\n"
                 + formatCurveLine("💥", "伤害", dBase, dScale, dAdd, dMax));
     }
@@ -1522,9 +1567,19 @@ public final class CustomSettingsDialog {
         double dAdd = ncUnitDmgAdd.isBlank() ? ncGlobalDmgAdd.getDoubleOr(0.0) : ncUnitDmgAdd.getDoubleOr(0.0);
         double dMax = ncUnitMaxDmg.isBlank() ? ncGlobalMaxDmg.getDoubleOr(500.0) : ncUnitMaxDmg.getDoubleOr(500.0);
 
+        double growthCd = Math.max(0.0, ncUnitGrowthCd.isBlank()
+                ? ncGlobalGrowthCd.getDoubleOr(0.8) : ncUnitGrowthCd.getDoubleOr(0.8));
+        int shotsPerStack = Math.max(1, ncUnitShotsPerStack.isBlank()
+                ? ncGlobalShotsPerStack.getIntOr(1) : ncUnitShotsPerStack.getIntOr(1));
+        String pace = (growthCd > 0.005)
+                ? String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮且冷却 ≥ %s 秒叠 1 层",
+                        shotsPerStack, formatNumber(growthCd, false))
+                : String.format(Locale.US, "⏱ 发育节奏：每攻击 %d 轮叠 1 层（无冷却）", shotsPerStack);
+
         CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
         String name = (info != null) ? info.name : ("#" + selectedPlantId);
         tvUnitPreview.setText("📈 「" + name + "」实际生效曲线预览（留空项已自动合并全局）\n"
+                + pace + "\n"
                 + formatCurveLine("⚡", "攻速", rBase, rScale, rAdd, rMax) + "\n"
                 + formatCurveLine("💥", "伤害", dBase, dScale, dAdd, dMax));
     }
@@ -1587,6 +1642,8 @@ public final class CustomSettingsDialog {
             setUnitDouble(ncUnitDmgScale, ov, "damageScalePerShot", 0.99);
             setUnitDouble(ncUnitDmgAdd, ov, "damageAddPerShot", 0.0);
             setUnitDouble(ncUnitMaxDmg, ov, "maxDamageMult", 0.99);
+            setUnitDouble(ncUnitGrowthCd, ov, "growthCooldownSec", 0.0);
+            setUnitInt(ncUnitShotsPerStack, ov, "shotsPerStack", 1);
 
             setUnitInt(ncUnitMultishot, ov, "multishotCount", 1);
             setUnitInt(ncUnitPierce, ov, "pierceCount", 0);
@@ -1627,6 +1684,8 @@ public final class CustomSettingsDialog {
             double dmgScale = ncUnitDmgScale.isBlank() ? -1.0 : ncUnitDmgScale.getDoubleOr(-1.0);
             double dmgAdd = ncUnitDmgAdd.isBlank() ? -1.0 : ncUnitDmgAdd.getDoubleOr(-1.0);
             double maxDmg = ncUnitMaxDmg.isBlank() ? -1.0 : ncUnitMaxDmg.getDoubleOr(-1.0);
+            double growthCd = ncUnitGrowthCd.isBlank() ? -1.0 : ncUnitGrowthCd.getDoubleOr(-1.0);
+            int shotsPerStack = ncUnitShotsPerStack.isBlank() ? 0 : ncUnitShotsPerStack.getIntOr(0);
 
             int multishot = ncUnitMultishot.isBlank() ? 0 : ncUnitMultishot.getIntOr(0);
             int pierce = ncUnitPierce.isBlank() ? -1 : ncUnitPierce.getIntOr(-1);
@@ -1643,6 +1702,7 @@ public final class CustomSettingsDialog {
             boolean anySet = cost >= 0 || refreshTime >= 0 || maxHp > 0 || dmgMult > 0 || rateMult > 0
                     || rateScale >= 1.0 || rateAdd >= 0.0 || maxRate >= 1.0
                     || dmgScale >= 1.0 || dmgAdd >= 0.0 || maxDmg >= 1.0
+                    || growthCd >= 0.0 || shotsPerStack > 0
                     || multishot > 0 || pierce >= 0 || critPct >= 0 || critMult >= 1.5
                     || splashRad >= 0 || splashPct >= 0 || bonusEffect >= 0 || regen >= 0 || explode >= 0;
 
@@ -1665,6 +1725,8 @@ public final class CustomSettingsDialog {
                 ov.put("damageScalePerShot", dmgScale);
                 ov.put("damageAddPerShot", dmgAdd);
                 ov.put("maxDamageMult", maxDmg);
+                ov.put("growthCooldownSec", growthCd);
+                ov.put("shotsPerStack", shotsPerStack);
                 ov.put("multishotCount", multishot);
                 ov.put("pierceCount", pierce);
                 ov.put("critChancePct", critPct);

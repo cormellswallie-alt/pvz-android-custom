@@ -105,6 +105,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mCustomSplashRadius = 0;
 	mCustomSplashPct = 50;
 	mCustomBonusEffect = 0;
+	mCustomOriginX = static_cast<float>(theX);
 	mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
 
 	bool aSkipTrail = (mBoard && mBoard->mProjectiles.mSize > 256);
@@ -879,14 +880,19 @@ void Projectile::DoImpact(Zombie* theZombie)
 		theZombie->TakeDamage(aResolvedDamage, aDamageFlags);
 	}
 
-	// Custom bonus combat effects & custom AOE splash
-	auto applyCustomBonus = [this](Zombie* aTarget) {
+	// Custom bonus combat effects & custom AOE splash (with distance-attenuated knockback)
+	auto applyCustomBonus = [this](Zombie* aTarget, bool aIsSplash) {
 		if (!aTarget || aTarget->mDead || mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
 			return;
 		switch (static_cast<PvzCustom::PlantBonusEffect>(mCustomBonusEffect))
 		{
 		case PvzCustom::PlantBonusEffect::CHILL:
 			aTarget->ApplyChill(false);
+			if (aTarget->mChilledCounter == 0 && !aTarget->IsDeadOrDying() && aTarget->mZombieType != ZombieType::ZOMBIE_BOSS)
+			{
+				aTarget->mChilledCounter = 600;
+				aTarget->UpdateAnimSpeed();
+			}
 			break;
 		case PvzCustom::PlantBonusEffect::BUTTER:
 			aTarget->ApplyButter();
@@ -897,8 +903,19 @@ void Projectile::DoImpact(Zombie* theZombie)
 		case PvzCustom::PlantBonusEffect::KNOCKBACK:
 			if (aTarget->mZombieType != ZombieType::ZOMBIE_BOSS && !aTarget->IsDeadOrDying())
 			{
-				aTarget->mPosX = std::min(780.0f, aTarget->mPosX + 22.0f);
+				float aRefX = (mCustomOriginX >= 0.0f) ? mCustomOriginX : 40.0f;
+				float aDist = std::abs(aTarget->mPosX - aRefX);
+				// Smooth distance decay: 0..60px => 26px (100%), ~220px => ~17px, ~480px => ~8px, ~720px => ~4px
+				float aNorm = std::max(0.0f, (aDist - 60.0f) / 320.0f);
+				float aDecay = 1.0f / (1.0f + aNorm * aNorm * 0.9f + aNorm * 0.5f);
+				float aKnockPx = std::clamp(26.0f * aDecay, 2.5f, 26.0f);
+				if (aIsSplash) aKnockPx *= 0.5f;
+				aTarget->mPosX = std::min(780.0f, aTarget->mPosX + aKnockPx);
 				aTarget->mX = static_cast<int>(aTarget->mPosX);
+				if (aTarget->mIsEating && aKnockPx >= 6.0f)
+				{
+					aTarget->StopEating();
+				}
 			}
 			break;
 		case PvzCustom::PlantBonusEffect::HYPNOTIZE:
@@ -919,7 +936,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 
 	if (theZombie && mCustomBonusEffect > 0)
 	{
-		applyCustomBonus(theZombie);
+		applyCustomBonus(theZombie, false);
 	}
 
 	if (mCustomSplashRadius > 0 && mCustomSplashPct > 0 && mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
@@ -946,7 +963,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 				if (mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::CHILL) ||
 					mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::KNOCKBACK))
 				{
-					applyCustomBonus(aOther);
+					applyCustomBonus(aOther, true);
 				}
 			}
 		}

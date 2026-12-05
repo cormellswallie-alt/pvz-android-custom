@@ -4125,12 +4125,17 @@ void Zombie::UpdateZombieWalking()
 	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 	if (aBodyReanim)
 	{
-		float aSpeed;
+		float aCustomSpeedMult = PvzCustom::GetEffectiveZombieSpeedMultiplier(mZombieType);
+		bool aHasCustomSpeed = std::abs(aCustomSpeedMult - 1.0f) > 0.01f;
+		bool aIsChilled = IsMovingAtChilledSpeed();
+		float aSpeed = 0.0f;
+		bool aMoveRight = IsWalkingBackwards();
+
 		if (IsBouncingPogo() || mZombiePhase == ZombiePhase::PHASE_BALLOON_FLYING || mZombiePhase == ZombiePhase::PHASE_DOLPHIN_RIDING ||
 			mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL || mZombieType == ZombieType::ZOMBIE_CATAPULT)
 		{
 			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
-			if (IsMovingAtChilledSpeed())
+			if (aIsChilled)
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
 			}
@@ -4143,28 +4148,55 @@ void Zombie::UpdateZombieWalking()
 			IsBobsledTeamWithSled() || mZombiePhase == ZombiePhase::PHASE_SNORKEL_INTO_POOL)
 		{
 			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
+			if (aIsChilled)
+			{
+				aSpeed *= CHILLED_SPEED_FACTOR;
+			}
 		}
 		else if (aBodyReanim->TrackExists("_ground"))
 		{
-			aSpeed = aBodyReanim->GetTrackVelocity("_ground") * mScaleZombie;
+			if (aHasCustomSpeed || aBodyReanim->mAnimRate > 34.0f)
+			{
+				// Smooth, jitter-free deterministic speed (exact mathematical average of _ground = 0.47 * mVelX).
+				// Completely eliminates .reanim keyframe aliasing & probabilistic teleportation at high speed multipliers!
+				aSpeed = 0.47f * PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
+				if (aIsChilled)
+				{
+					aSpeed *= CHILLED_SPEED_FACTOR;
+				}
+				// Dancer moonwalking-in moves LEFT unless hypnotized; keep direction consistent
+				if (mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
+				{
+					aMoveRight = mMindControlled;
+				}
+			}
+			else
+			{
+				aSpeed = aBodyReanim->GetTrackVelocity("_ground") * mScaleZombie;
+				aSpeed = std::clamp(aSpeed, -4.5f, 4.5f);
+				if (mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
+				{
+					aMoveRight = !mMindControlled; // moonwalk _ground velocity is negative
+				}
+			}
 		}
 		else
 		{
 			aSpeed = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
-			if (IsMovingAtChilledSpeed())
+			if (aIsChilled)
 			{
 				aSpeed *= CHILLED_SPEED_FACTOR;
 			}
 		}
 
-		// Guard against runaway velocity or single-tick teleportation across the lawn
+		// Hard physical cap per tick so teleportation is mathematically impossible
 		if (!std::isfinite(aSpeed))
 		{
 			aSpeed = 0.0f;
 		}
-		aSpeed = std::clamp(aSpeed, -20.0f, 20.0f);
+		aSpeed = std::clamp(aSpeed, -6.0f, 6.0f);
 
-		if (IsWalkingBackwards() || mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
+		if (aMoveRight)
 		{
 			mPosX += aSpeed;
 		}
@@ -4241,7 +4273,7 @@ void Zombie::UpdateZombieWalking()
 			{
 				aSpeed = 0.0f;
 			}
-			aSpeed = std::clamp(aSpeed, -20.0f, 20.0f);
+			aSpeed = std::clamp(aSpeed, -6.0f, 6.0f);
 
 			if (IsWalkingBackwards())
 			{
@@ -6758,7 +6790,7 @@ void Zombie::UpdateAnimSpeed()
 			{
 				float aOneOverSpeed = aBodyReanim->mFrameCount / aDistance;
 				float aEffectiveVelX = PvzCustom::GetEffectiveZombieSpeed(mZombieType, mVelX);
-				float aAnimRate = aEffectiveVelX * aOneOverSpeed * 47.0f / mScaleZombie;
+				float aAnimRate = std::clamp(aEffectiveVelX * aOneOverSpeed * 47.0f / mScaleZombie, 2.0f, 45.0f);
 				ApplyAnimRate(aAnimRate);
 			}
 		}

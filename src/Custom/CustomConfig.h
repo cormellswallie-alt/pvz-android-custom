@@ -54,9 +54,11 @@ struct PlantStatOverride
 	float fireRateScalePerShot = -1.0f; // <0 = 继承全局，1.0..5.0 = 每发射一次攻速乘倍
 	float fireRateAddPerShot = -1.0f;   // <0 = 继承全局，0.0..50.0 = 每发射一次攻速增加
 	float maxFireRateMult = -1.0f;      // <0 = 继承全局，1.0..500.0 = 动态攻速上限
-	float damageScalePerShot = -1.0f;   // <0 = 继承全局，1.0..5.0 = 每发射一次伤害乘倍
-	float damageAddPerShot = -1.0f;     // <0 = 继承全局，0.0..500.0 = 每发射一次伤害增加
+	float damageScalePerShot = -1.0f;   // <0 = 继承全局，1.0..5.0 = 每层伤害乘倍
+	float damageAddPerShot = -1.0f;     // <0 = 继承全局，0.0..500.0 = 每层伤害增加
 	float maxDamageMult = -1.0f;        // <0 = 继承全局，1.0..1000.0 = 动态伤害上限
+	float growthCooldownSec = -1.0f;    // <0 = 继承全局，0.0..30.0 = 两次叠层最小冷却(秒)
+	int32_t shotsPerStack = 0;          // <=0 = 继承全局，1..100 = 每发射N轮叠1层
 
 	int32_t critChancePct = -1;         // <0 = 继承全局，0..100 = 暴击率(%)
 	float critDamageMult = -1.0f;       // <0 = 继承全局，1.5..20.0 = 暴击伤害倍率
@@ -88,6 +90,8 @@ struct EffectivePlantAdvancedStats
 	float damageScalePerShot = 1.0f;
 	float damageAddPerShot = 0.0f;
 	float maxDamageMult = 500.0f;
+	int32_t growthCooldownTicks = 80;
+	int32_t shotsPerStack = 1;
 
 	int32_t critChancePct = 0;
 	float critDamageMult = 2.0f;
@@ -147,6 +151,8 @@ struct CustomGameplayConfig
 	float plantDamageScalePerShot = 1.0f;   // 1.0..5.0
 	float plantDamageAddPerShot = 0.0f;     // 0.0..500.0
 	float plantMaxDamageMult = 500.0f;      // 1.0..1000.0
+	float plantGrowthCooldownSec = 0.8f;    // 0.0..30.0 (防高攻速雪崩瞬间满层，0=每发无CD)
+	int32_t plantShotsPerStack = 1;         // 1..100 (每N轮攻击叠1层)
 	int32_t plantCritChancePct = 0;         // 0..100
 	float plantCritDamageMult = 2.0f;       // 1.5..20.0
 	int32_t plantMultishotCount = 1;        // 1..10
@@ -229,6 +235,7 @@ float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount);
 float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit = nullptr);
 
 int32_t GetEffectiveZombieHealth(ZombieType zombieType, int32_t vanillaHp, bool isBody);
+float GetEffectiveZombieSpeedMultiplier(ZombieType zombieType);
 float GetEffectiveZombieSpeed(ZombieType zombieType, float vanillaVelX);
 int32_t GetEffectiveZombieBiteDamage(ZombieType zombieType, int32_t vanillaDamage);
 

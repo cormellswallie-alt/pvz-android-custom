@@ -214,9 +214,12 @@ public:
 	bool                    mHighlighted;
 
 	// Transient runtime state for custom high-speed firing & dynamic scaling (not serialized in .v4 saves)
-	int32_t                 mCustomShotCount = 0;
+	int32_t                 mCustomShotCount = 0;       // Growth stack count
 	float                   mCustomFireAccum = 0.0f;
 	float                   mCustomRegenAccum = 0.0f;
+	float                   mCustomCycleAccum = 0.0f;   // Fractional attack volley accumulator (so multi-shot plants count 1 volley/cycle)
+	int32_t                 mCustomVolleyCounter = 0;   // Completed volleys toward shotsPerStack
+	int32_t                 mCustomGrowthCooldown = 0;  // Ticks until next growth stack allowed
 	int32_t                 mCustomSecondShotAt = -1;
 	int32_t                 mCustomSoundCooldown = 0;
 	int32_t                 mCustomParticleCooldown = 0;
@@ -227,6 +230,7 @@ public:
 
 	void                    FireImmediateHighSpeed();
 	bool                    HasHighSpeedTarget();
+	void                    RecordCustomAttackVolley(float theVolleyFraction = 1.0f);
 
 	void                    PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType);
 	void                    Update();

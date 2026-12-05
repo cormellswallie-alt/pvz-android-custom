@@ -33,6 +33,8 @@
   "plantDamageScalePerShot": 1.0,
   "plantDamageAddPerShot": 0.0,
   "plantMaxDamageMult": 500.0,
+  "plantGrowthCooldownSec": 0.8,
+  "plantShotsPerStack": 1,
   "plantCritChancePct": 0,
   "plantCritDamageMult": 2.0,
   "plantMultishotCount": 1,

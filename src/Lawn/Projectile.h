@@ -81,6 +81,7 @@ public:
 	int32_t                 mCustomSplashRadius = 0;
 	int32_t                 mCustomSplashPct = 50;
 	int32_t                 mCustomBonusEffect = 0;
+	float                   mCustomOriginX = -1.0f;
 	ZombieID                mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
 
 public:
