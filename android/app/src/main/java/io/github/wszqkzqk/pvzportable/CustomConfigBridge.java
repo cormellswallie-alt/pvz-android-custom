@@ -33,6 +33,10 @@ public final class CustomConfigBridge {
     public static native void nativeRefreshCooldowns();
     public static native void nativeSkipToNextWave();
     public static native void nativeKillAllZombies();
+    public static native void nativeClearZombiesInRow(int row);
+    public static native void nativeSpawnZombies(int row, int zombieType, int count);
+    public static native void nativeSetPauseZombieSpawning(boolean paused);
+    public static native boolean nativeIsPauseZombieSpawning();
     public static native void nativeHealAllPlants();
     public static native void nativeRestartLevel();
 
@@ -71,6 +75,11 @@ public final class CustomConfigBridge {
             obj.put("waveIntervalMult", 1.0);
             obj.put("zombieSpawnPoolMode", 0);
             obj.put("customZombieTypes", new JSONArray());
+            obj.put("customMapBackground", -1);
+            obj.put("customSpawnRowMask", 63);
+            obj.put("rowZombieTypes", new JSONObject());
+            obj.put("pauseZombieSpawning", false);
+            obj.put("showPlantStackHud", true);
             obj.put("freePlantAnywhere", false);
             obj.put("disableFog", false);
             obj.put("disableGraves", false);
@@ -114,8 +123,11 @@ public final class CustomConfigBridge {
             obj.put("zombieHpMult", 1.0);
             obj.put("zombieSpeedMult", 1.0);
             obj.put("zombieDamageMult", 1.0);
+            obj.put("plantSlot2Enabled", false);
+            obj.put("globalPlantSlot2", new JSONObject());
 
             obj.put("plants", new JSONObject());
+            obj.put("plantsSlot2", new JSONObject());
             obj.put("zombies", new JSONObject());
         } catch (JSONException ignored) {}
         return obj;
@@ -216,6 +228,41 @@ public final class CustomConfigBridge {
         }
     }
 
+    public static boolean tryClearZombiesInRow(int row) {
+        try {
+            nativeClearZombiesInRow(row);
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static boolean trySpawnZombies(int row, int zombieType, int count) {
+        try {
+            nativeSpawnZombies(row, zombieType, count);
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static boolean trySetPauseZombieSpawning(boolean paused) {
+        try {
+            nativeSetPauseZombieSpawning(paused);
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
+    }
+
+    public static boolean tryIsPauseZombieSpawning(boolean fallback) {
+        try {
+            return nativeIsPauseZombieSpawning();
+        } catch (UnsatisfiedLinkError e) {
+            return fallback;
+        }
+    }
+
     public static boolean tryHealAllPlants() {
         try {
             nativeHealAllPlants();
@@ -245,7 +292,10 @@ public final class CustomConfigBridge {
                 out.put(k, src.get(k));
             }
             if (out.optJSONArray("customZombieTypes") == null) out.put("customZombieTypes", new JSONArray());
+            if (out.optJSONObject("rowZombieTypes") == null) out.put("rowZombieTypes", new JSONObject());
+            if (out.optJSONObject("globalPlantSlot2") == null) out.put("globalPlantSlot2", new JSONObject());
             if (out.optJSONObject("plants") == null) out.put("plants", new JSONObject());
+            if (out.optJSONObject("plantsSlot2") == null) out.put("plantsSlot2", new JSONObject());
             if (out.optJSONObject("zombies") == null) out.put("zombies", new JSONObject());
             return out;
         } catch (JSONException e) {

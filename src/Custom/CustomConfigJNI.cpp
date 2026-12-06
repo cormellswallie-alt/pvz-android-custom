@@ -64,6 +64,34 @@ Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeKillAllZombies(
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeClearZombiesInRow(
+	JNIEnv* /*env*/, jclass /*clazz*/, jint row)
+{
+	PvzCustom::RequestClearZombiesInRow(static_cast<int32_t>(row));
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeSpawnZombies(
+	JNIEnv* /*env*/, jclass /*clazz*/, jint row, jint zombieType, jint count)
+{
+	PvzCustom::RequestSpawnZombies(static_cast<int32_t>(row), static_cast<int32_t>(zombieType), static_cast<int32_t>(count));
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeSetPauseZombieSpawning(
+	JNIEnv* /*env*/, jclass /*clazz*/, jboolean paused)
+{
+	PvzCustom::RequestSetPauseZombieSpawning(paused != JNI_FALSE);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeIsPauseZombieSpawning(
+	JNIEnv* /*env*/, jclass /*clazz*/)
+{
+	return PvzCustom::IsPauseZombieSpawningEnabled() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeHealAllPlants(
 	JNIEnv* /*env*/, jclass /*clazz*/)
 {

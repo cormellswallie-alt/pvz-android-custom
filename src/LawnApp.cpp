@@ -1574,6 +1574,8 @@ void LawnApp::UpdateFrames()
 			(void)PvzCustom::ConsumePendingRefreshCooldowns();
 			(void)PvzCustom::ConsumePendingSkipToNextWave();
 			(void)PvzCustom::ConsumePendingKillAllZombies();
+			(void)PvzCustom::ConsumePendingClearZombiesRow();
+			(void)PvzCustom::ConsumePendingZombieSpawns();
 			(void)PvzCustom::ConsumePendingHealAllPlants();
 			PreNewGame(mGameMode, false);
 		}
@@ -1615,6 +1617,16 @@ void LawnApp::UpdateFrames()
 				{
 					mBoard->RemoveAllZombies();
 				}
+				int32_t aClearRow = PvzCustom::ConsumePendingClearZombiesRow();
+				if (aClearRow >= -1)
+				{
+					mBoard->ClearZombiesInRow(aClearRow);
+				}
+				auto aSpawnBatch = PvzCustom::ConsumePendingZombieSpawns();
+				for (const auto& req : aSpawnBatch)
+				{
+					mBoard->SpawnCustomZombies(req.row, static_cast<ZombieType>(req.zombieType), req.count);
+				}
 				if (PvzCustom::ConsumePendingHealAllPlants())
 				{
 					for (Plant* aPlant : mBoard->mPlants)
@@ -1637,6 +1649,8 @@ void LawnApp::UpdateFrames()
 		(void)PvzCustom::ConsumePendingRefreshCooldowns();
 		(void)PvzCustom::ConsumePendingSkipToNextWave();
 		(void)PvzCustom::ConsumePendingKillAllZombies();
+		(void)PvzCustom::ConsumePendingClearZombiesRow();
+		(void)PvzCustom::ConsumePendingZombieSpawns();
 		(void)PvzCustom::ConsumePendingHealAllPlants();
 	}
 

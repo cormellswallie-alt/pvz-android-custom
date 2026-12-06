@@ -27,6 +27,32 @@ public final class CustomConfigCatalog {
         "开局至少 2000 阳光、默认开启无冷却、自动收集阳光与 10 卡槽，适合测试高阶自定义数值与爽玩。"
     };
 
+    public static final String[] MAP_BACKGROUND_NAMES = {
+        "跟随原版关卡地图",
+        "☀️ 白天草坪（5 路）",
+        "🌙 黑夜草坪（5 路）",
+        "🌊 白天泳池（6 路）",
+        "🌫️ 迷雾泳池（6 路）",
+        "🏠 白天屋顶（5 路）",
+        "🌩️ 黑夜屋顶 / 僵王（5 路）"
+    };
+
+    public static final String[] DISPATCH_ROW_NAMES = {
+        "🎲 随机启用路",
+        "第 1 路（最上行）",
+        "第 2 路",
+        "第 3 路",
+        "第 4 路",
+        "第 5 路",
+        "第 6 路（泳池最下行）"
+    };
+
+    public static final String[] SLOT2_UNIT_STATE_NAMES = {
+        "继承全局叠加配置 2 开关",
+        "关闭本植物的配置 2",
+        "✅ 独立开启本植物的配置 2（与配置 1 同时生效）"
+    };
+
     public static final String[] ZOMBIE_POOL_NAMES = {
         "原版关卡出怪池",
         "全图鉴大乱斗（自动按地形适配）",
@@ -257,6 +283,47 @@ public final class CustomConfigCatalog {
             if (z.id == id) return z;
         }
         return null;
+    }
+
+    public static JSONObject buildSlot2Template(int tplId) {
+        JSONObject ov = new JSONObject();
+        try {
+            ov.put("slotEnabled", 1);
+            switch (tplId) {
+                case 0: // 命中叠伤（原基础比例 +15%）
+                    ov.put("growthTriggerMode", 1);
+                    ov.put("growthFormulaMode", 1);
+                    ov.put("damageBasePctPerStack", 15.0);
+                    ov.put("maxDamageMult", 500.0);
+                    ov.put("shotsPerStack", 1);
+                    ov.put("growthCooldownSec", 0.0);
+                    break;
+                case 1: // 击杀叠攻速（参考值比例 +0.3x/杀）
+                    ov.put("growthTriggerMode", 0);
+                    ov.put("growthFormulaMode", 2);
+                    ov.put("fireRateRefValue", 3.0);
+                    ov.put("fireRateRefPctPerStack", 10.0);
+                    ov.put("maxFireRateMult", 200.0);
+                    ov.put("shotsPerStack", 1);
+                    ov.put("growthCooldownSec", 0.0);
+                    break;
+                case 2: // 寒冰减速 + 2连发 + 穿透2只
+                    ov.put("bonusEffect", 1);
+                    ov.put("multishotCount", 2);
+                    ov.put("pierceCount", 2);
+                    break;
+                case 3: // 距离衰减击退 + 40%暴击(3x) + 溅射60px
+                    ov.put("bonusEffect", 4);
+                    ov.put("critChancePct", 40);
+                    ov.put("critDamageMult", 3.0);
+                    ov.put("splashRadius", 60);
+                    ov.put("splashDamagePct", 60);
+                    break;
+                default:
+                    break;
+            }
+        } catch (JSONException ignored) {}
+        return ov;
     }
 
     public static JSONObject buildPreset(int presetId) {

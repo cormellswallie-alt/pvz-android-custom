@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "../ConstEnums.h"
 
 namespace PvzCustom
@@ -93,6 +94,7 @@ struct PlantStatOverride
 	int32_t bonusEffect = -1;           // <0 = 继承全局，0..5 = PlantBonusEffect
 	int32_t regenPerSec = -1;           // <0 = 继承全局，0..5000 = 每秒自动回血
 	int32_t explodeOnDeath = -1;        // -1 = 继承全局，0 = 关闭，1 = 开启阵亡自爆
+	int32_t slotEnabled = -1;           // 配置槽2专用：-1 = 继承全局副配置开关，0 = 强制关闭，1 = 独立开启
 };
 
 struct ZombieStatOverride
@@ -133,14 +135,24 @@ struct EffectivePlantAdvancedStats
 	int32_t splashRadius = 0;
 	int32_t splashDamagePct = 50;
 	int32_t bonusEffect = 0;
+	int32_t bonusEffect2 = 0;           // 副配置独立特效（可与主特效同时生效）
 	int32_t regenPerSec = 0;
 	bool explodeOnDeath = false;
+	bool slot2Active = false;
+};
+
+struct PendingZombieSpawn
+{
+	int32_t row = -1;                   // -1 = 随机启用路，0..5 = 指定第 1..6 路
+	int32_t zombieType = 0;             // ZombieType 枚举值
+	int32_t count = 1;                  // 派遣数量 1..100
 };
 
 struct CustomGameplayConfig
 {
 	static constexpr int MAX_PLANT_TYPES = 53;
 	static constexpr int MAX_ZOMBIE_TYPES = 33;
+	static constexpr int MAX_SPAWN_ROWS = 6;
 
 	bool enabled = true;
 	bool stretchFullscreen = true;      // true = 全屏铺满去除手机左右黑边, false = 4:3 原比例
@@ -166,6 +178,11 @@ struct CustomGameplayConfig
 	float waveIntervalMult = 1.0f;      // 0.1..3.0
 	int32_t zombieSpawnPoolMode = 0;    // 0..5 ZombieSpawnPoolMode
 	uint64_t customZombieMask = 0;      // Bitmask of selected ZombieType when mode == CUSTOM_SELECTION
+	int32_t customMapBackground = -1;   // -1 = 跟随关卡原地图，0..5 = 白天/黑夜/泳池/迷雾/屋顶/僵王夜屋顶
+	int32_t customSpawnRowMask = 63;    // Bit 0..5 对应第 1..6 路是否允许出怪（默认 63 = 全路开启）
+	uint64_t rowZombieMasks[MAX_SPAWN_ROWS] = {}; // 每路独立指定僵尸种类位掩码（0 = 跟随全局出怪池）
+	bool pauseZombieSpawning = false;   // 暂停自动刷怪波次（手动实时派遣依然有效）
+	bool showPlantStackHud = true;      // 对局界面在植物后方实时显示叠层数与叠层效果
 	bool freePlantAnywhere = false;     // 无视水池/屋顶/墓碑/弹坑/冰道/未铺草地限制自由种植
 	bool disableFog = false;            // 迷雾关卡永久去雾
 	bool disableGraves = false;         // 禁止生成墓碑
@@ -210,8 +227,11 @@ struct CustomGameplayConfig
 	float zombieSpeedMult = 1.0f;       // 0.1..6.0
 	float zombieDamageMult = 1.0f;      // 0.1..50.0
 
-	// Per-unit Overrides
+	// Per-unit Overrides & Dual-Config Slot 2
+	bool plantSlot2Enabled = false;     // 全局植物叠加配置 2 总开关
+	PlantStatOverride globalPlantSlot2; // 全局植物配置 2（与配置 1 同时叠加生效）
 	PlantStatOverride plants[MAX_PLANT_TYPES];
+	PlantStatOverride plantsSlot2[MAX_PLANT_TYPES];
 	ZombieStatOverride zombies[MAX_ZOMBIE_TYPES];
 };
 
@@ -226,6 +246,9 @@ void RequestAddSun(int32_t amount);
 void RequestRefreshCooldowns();
 void RequestSkipToNextWave();
 void RequestKillAllZombies();
+void RequestClearZombiesInRow(int32_t row);
+void RequestSpawnZombies(int32_t row, int32_t zombieType, int32_t count);
+void RequestSetPauseZombieSpawning(bool paused);
 void RequestHealAllPlants();
 void RequestRestartLevel();
 
@@ -233,6 +256,8 @@ int32_t ConsumePendingAddSun();
 bool ConsumePendingRefreshCooldowns();
 bool ConsumePendingSkipToNextWave();
 bool ConsumePendingKillAllZombies();
+int32_t ConsumePendingClearZombiesRow(); // -2 = none, -1 = all rows, 0..5 = specific row
+std::vector<PendingZombieSpawn> ConsumePendingZombieSpawns();
 bool ConsumePendingHealAllPlants();
 bool ConsumePendingRestartLevel();
 bool ConsumePendingViewportRefresh();
@@ -255,6 +280,14 @@ bool IsInfiniteMowersEnabled();
 ZombieSpawnPoolMode GetEffectiveZombieSpawnPoolMode();
 uint64_t GetCustomZombieMask();
 bool IsCustomZombieTypeSelected(ZombieType zombieType);
+int32_t GetEffectiveCustomMapBackground();
+int32_t GetEffectiveCustomSpawnRowMask();
+bool IsCustomSpawnRowEnabled(int32_t row);
+bool HasAnyCustomRowZombieRule();
+uint64_t GetCustomRowZombieMask(int32_t row);
+ZombieType PickCustomZombieForRow(int32_t row, ZombieType fallbackType);
+bool IsPauseZombieSpawningEnabled();
+bool IsShowPlantStackHudEnabled();
 float GetEffectiveWaveDensityMultiplier();
 
 int32_t GetEffectiveInitialSun(int32_t vanillaSun);
@@ -272,11 +305,12 @@ int32_t GetEffectivePlantMaxHealth(SeedType seedType, int32_t vanillaHp);
 int32_t GetEffectivePlantLaunchRate(SeedType seedType, int32_t vanillaRate);
 int32_t GetEffectivePlantDamage(SeedType sourceSeedType, int32_t vanillaDamage);
 
+EffectivePlantAdvancedStats GetEffectivePlantSlotStats(SeedType seedType, int32_t slotIndex, bool* outSlotActive = nullptr);
 EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType);
 bool HasEffectivePlantGrowth(const EffectivePlantAdvancedStats& stats);
-float GetEffectivePlantAttackIntervalTicks(SeedType seedType, int32_t vanillaLaunchRate, int32_t shotCount, bool* outIsCustomInterval = nullptr);
-float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount);
-float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit = nullptr);
+float GetEffectivePlantAttackIntervalTicks(SeedType seedType, int32_t vanillaLaunchRate, int32_t shotCount1, bool* outIsCustomInterval = nullptr, int32_t shotCount2 = 0);
+float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount1, int32_t shotCount2 = 0);
+float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount1, bool rollCrit, bool* outIsCrit = nullptr, int32_t shotCount2 = 0);
 
 int32_t GetEffectiveZombieHealth(ZombieType zombieType, int32_t vanillaHp, bool isBody);
 float GetEffectiveZombieSpeedMultiplier(ZombieType zombieType);

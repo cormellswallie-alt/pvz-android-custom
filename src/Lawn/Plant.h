@@ -219,7 +219,11 @@ public:
 	float                   mCustomRegenAccum = 0.0f;
 	float                   mCustomCycleAccum = 0.0f;   // Fractional attack volley accumulator (so multi-shot plants count 1 volley/cycle)
 	int32_t                 mCustomVolleyCounter = 0;   // Completed volleys toward shotsPerStack
-	int32_t                 mCustomGrowthCooldown = 0;  // Ticks until next growth stack allowed
+	int32_t                 mCustomGrowthCooldown = 0;  // Ticks until next growth stack allowed (Slot 1)
+	int32_t                 mCustomShotCount2 = 0;      // Dynamic growth stack counter for simultaneous Config Slot 2
+	float                   mCustomCycleAccum2 = 0.0f;  // Fractional attack volley accumulator (Slot 2)
+	int32_t                 mCustomVolleyCounter2 = 0;  // Completed triggers toward shotsPerStack (Slot 2)
+	int32_t                 mCustomGrowthCooldown2 = 0; // Ticks until next growth stack allowed (Slot 2)
 	int32_t                 mCustomSecondShotAt = -1;
 	int32_t                 mCustomSoundCooldown = 0;
 	int32_t                 mCustomParticleCooldown = 0;
@@ -233,6 +237,7 @@ public:
 	void                    RecordCustomAttackVolley(float theVolleyFraction = 1.0f);
 	void                    RecordCustomKill(bool theIsGlobalKill);
 	void                    RecordCustomHit();
+	void                    DrawCustomStackHud(Graphics* g, float theOffsetX, float theOffsetY);
 
 	void                    PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType);
 	void                    Update();

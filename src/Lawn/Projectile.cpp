@@ -106,6 +106,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mCustomSplashRadius = 0;
 	mCustomSplashPct = 50;
 	mCustomBonusEffect = 0;
+	mCustomBonusEffect2 = 0;
 	mCustomOriginX = static_cast<float>(theX);
 	mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
 	mCustomSourcePlantID = PlantID::PLANTID_NULL;
@@ -890,11 +891,11 @@ void Projectile::DoImpact(Zombie* theZombie)
 		theZombie->TakeDamage(aResolvedDamage, aDamageFlags);
 	}
 
-	// Custom bonus combat effects & custom AOE splash (with distance-attenuated knockback)
-	auto applyCustomBonus = [this](Zombie* aTarget, bool aIsSplash) {
-		if (!aTarget || aTarget->mDead || mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
+	// Custom bonus combat effects (supports simultaneous Slot 1 + Slot 2 effects!) & custom AOE splash
+	auto applyCustomBonus = [this](Zombie* aTarget, bool aIsSplash, int32_t aEffect) {
+		if (!aTarget || aTarget->mDead || aEffect <= 0 || mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
 			return;
-		switch (static_cast<PvzCustom::PlantBonusEffect>(mCustomBonusEffect))
+		switch (static_cast<PvzCustom::PlantBonusEffect>(aEffect))
 		{
 		case PvzCustom::PlantBonusEffect::CHILL:
 			aTarget->ApplyChill(false);
@@ -944,9 +945,10 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	};
 
-	if (theZombie && mCustomBonusEffect > 0)
+	if (theZombie)
 	{
-		applyCustomBonus(theZombie, false);
+		if (mCustomBonusEffect > 0) applyCustomBonus(theZombie, false, mCustomBonusEffect);
+		if (mCustomBonusEffect2 > 0) applyCustomBonus(theZombie, false, mCustomBonusEffect2);
 	}
 
 	if (mCustomSplashRadius > 0 && mCustomSplashPct > 0 && mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
@@ -974,7 +976,12 @@ void Projectile::DoImpact(Zombie* theZombie)
 				if (mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::CHILL) ||
 					mCustomBonusEffect == static_cast<int32_t>(PvzCustom::PlantBonusEffect::KNOCKBACK))
 				{
-					applyCustomBonus(aOther, true);
+					applyCustomBonus(aOther, true, mCustomBonusEffect);
+				}
+				if (mCustomBonusEffect2 == static_cast<int32_t>(PvzCustom::PlantBonusEffect::CHILL) ||
+					mCustomBonusEffect2 == static_cast<int32_t>(PvzCustom::PlantBonusEffect::KNOCKBACK))
+				{
+					applyCustomBonus(aOther, true, mCustomBonusEffect2);
 				}
 			}
 		}

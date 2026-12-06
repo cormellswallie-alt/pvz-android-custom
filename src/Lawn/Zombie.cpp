@@ -7281,6 +7281,10 @@ bool Zombie::TrySpawnLevelAward()
 	{
 		return false;
 	}
+	if (PvzCustom::IsPauseZombieSpawningEnabled())
+	{
+		return false;
+	}
 
 	mBoard->mLevelAwardSpawned = true;
 	mApp->mBoardResult = BoardResult::BOARDRESULT_WON;

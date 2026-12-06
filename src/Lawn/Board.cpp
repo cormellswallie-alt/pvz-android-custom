@@ -998,6 +998,44 @@ void Board::ApplyLiveCustomLevelRules(bool theFromLoadGame)
 	if (!mApp)
 		return;
 
+	// 0. Custom map background live override (for playable combat modes)
+	int32_t aCustomBg = PvzCustom::GetEffectiveCustomMapBackground();
+	if (aCustomBg >= 0 && aCustomBg <= 5 &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+		mApp->mGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM &&
+		mApp->mGameMode != GameMode::GAMEMODE_UPSELL &&
+		mApp->mGameMode != GameMode::GAMEMODE_INTRO)
+	{
+		BackgroundType aTargetBg = static_cast<BackgroundType>(aCustomBg);
+		if (mBackground != aTargetBg)
+		{
+			mBackground = aTargetBg;
+			LoadBackgroundImages();
+			bool aIsPool = (mBackground == BackgroundType::BACKGROUND_3_POOL || mBackground == BackgroundType::BACKGROUND_4_FOG);
+			for (int y = 0; y < MAX_GRID_SIZE_Y; y++)
+			{
+				if (aIsPool)
+				{
+					mPlantRow[y] = (y == 2 || y == 3) ? PlantRowType::PLANTROW_POOL : PlantRowType::PLANTROW_NORMAL;
+				}
+				else
+				{
+					mPlantRow[y] = (y < 5) ? PlantRowType::PLANTROW_NORMAL : PlantRowType::PLANTROW_DIRT;
+				}
+				for (int x = 0; x < MAX_GRID_SIZE_X; x++)
+				{
+					if (mPlantRow[y] == PlantRowType::PLANTROW_DIRT)
+						mGridSquareType[x][y] = GridSquareType::GRIDSQUARE_DIRT;
+					else if (mPlantRow[y] == PlantRowType::PLANTROW_POOL)
+						mGridSquareType[x][y] = GridSquareType::GRIDSQUARE_POOL;
+					else
+						mGridSquareType[x][y] = GridSquareType::GRIDSQUARE_GRASS;
+				}
+			}
+		}
+	}
+
 	// 1. Rebuild allowed zombie pool & all remaining future waves immediately
 	if (GetVanillaBaseWaveCount() > 0 && !mApp->IsFinalBossLevel() && !mApp->IsIZombieLevel() &&
 		!mApp->IsWhackAZombieLevel() && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED &&
@@ -1324,6 +1362,16 @@ void Board::PickBackground()
 		PVZP_ASSERT(false);
 		break;
 	}
+	int32_t aCustomBg = PvzCustom::GetEffectiveCustomMapBackground();
+	if (aCustomBg >= 0 && aCustomBg <= 5 &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
+		mApp->mGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM &&
+		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM &&
+		mApp->mGameMode != GameMode::GAMEMODE_UPSELL &&
+		mApp->mGameMode != GameMode::GAMEMODE_INTRO)
+	{
+		mBackground = static_cast<BackgroundType>(aCustomBg);
+	}
 	LoadBackgroundImages();
 
 	if (mBackground == BackgroundType::BACKGROUND_1_DAY || mBackground == BackgroundType::BACKGROUND_GREENHOUSE || mBackground == BackgroundType::BACKGROUND_TREEOFWISDOM)
@@ -1335,7 +1383,7 @@ void Board::PickBackground()
 		mPlantRow[4] = PlantRowType::PLANTROW_NORMAL;
 		mPlantRow[5] = PlantRowType::PLANTROW_DIRT;
 
-		if (mApp->IsAdventureMode() && mApp->IsFirstTimeAdventureMode())
+		if (aCustomBg < 0 && mApp->IsAdventureMode() && mApp->IsFirstTimeAdventureMode())
 		{
 			if (mLevel == 1)
 			{
@@ -1350,7 +1398,7 @@ void Board::PickBackground()
 				mPlantRow[4] = PlantRowType::PLANTROW_DIRT;
 			}
 		}
-		else if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED)
+		else if (aCustomBg < 0 && mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED)
 		{
 			mPlantRow[0] = PlantRowType::PLANTROW_DIRT;
 			mPlantRow[4] = PlantRowType::PLANTROW_DIRT;
@@ -2943,9 +2991,10 @@ int Board::PickRowForNewZombie(ZombieType theZombieType)
 		return aRake->mGridY;
 	}
 
+	float aTotalRowWeight = 0.0f;
 	for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
 	{
-		if (!RowCanHaveZombieType(aRow, theZombieType))
+		if (!RowCanHaveZombieType(aRow, theZombieType) || !PvzCustom::IsCustomSpawnRowEnabled(aRow))
 		{
 			mRowPickingArray[aRow].mWeight = 0;
 		}
@@ -2977,6 +3026,30 @@ int Board::PickRowForNewZombie(ZombieType theZombieType)
 			else
 			{
 				mRowPickingArray[aRow].mWeight = 1.0f;
+			}
+		}
+		aTotalRowWeight += mRowPickingArray[aRow].mWeight;
+	}
+	if (aTotalRowWeight <= 0.0001f)
+	{
+		// Fallback if custom row filter excluded all rows compatible with this zombie type
+		for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
+		{
+			if (RowCanHaveZombies(aRow) && PvzCustom::IsCustomSpawnRowEnabled(aRow))
+			{
+				mRowPickingArray[aRow].mWeight = 1.0f;
+				aTotalRowWeight += 1.0f;
+			}
+		}
+		if (aTotalRowWeight <= 0.0001f)
+		{
+			for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
+			{
+				if (RowCanHaveZombies(aRow))
+				{
+					mRowPickingArray[aRow].mWeight = 1.0f;
+					aTotalRowWeight += 1.0f;
+				}
 			}
 		}
 	}
@@ -3028,13 +3101,88 @@ Zombie* Board::AddZombie(ZombieType theZombieType, int theFromWave)
 
 void Board::RemoveAllZombies()
 {
+	ClearZombiesInRow(-1);
+}
+
+void Board::ClearZombiesInRow(int theRow)
+{
 	for (Zombie* aZombie : mZombies)
 	{
 		if (aZombie->mDead)
 			continue;
-		if (!aZombie->IsDeadOrDying())
+		if (theRow >= 0 && aZombie->mRow != theRow)
+			continue;
+		aZombie->DieNoLoot();
+	}
+}
+
+void Board::SpawnCustomZombies(int theRow, ZombieType theZombieType, int theCount)
+{
+	int aMaxRows = StageHas6Rows() ? 6 : 5;
+	int aSafeCount = std::clamp(theCount, 1, 100);
+	int aTypeInt = static_cast<int>(theZombieType);
+	if (aTypeInt < 0 || aTypeInt >= static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES))
+		theZombieType = ZombieType::ZOMBIE_NORMAL;
+	if (theZombieType == ZombieType::ZOMBIE_BOSS || theZombieType == ZombieType::ZOMBIE_BACKUP_DANCER)
+		theZombieType = ZombieType::ZOMBIE_GARGANTUAR;
+
+	for (int i = 0; i < aSafeCount; ++i)
+	{
+		if (mZombies.mSize >= mZombies.mMaxSize - 8)
+			break;
+
+		int aRow = theRow;
+		if (aRow < 0)
 		{
-			aZombie->DieNoLoot();
+			int aValidRows[MAX_GRID_SIZE_Y];
+			int aValidCount = 0;
+			for (int r = 0; r < aMaxRows; ++r)
+			{
+				if (RowCanHaveZombies(r) && PvzCustom::IsCustomSpawnRowEnabled(r))
+					aValidRows[aValidCount++] = r;
+			}
+			if (aValidCount == 0)
+			{
+				for (int r = 0; r < aMaxRows; ++r)
+				{
+					if (RowCanHaveZombies(r))
+						aValidRows[aValidCount++] = r;
+				}
+			}
+			aRow = (aValidCount > 0) ? aValidRows[Rand(aValidCount)] : 0;
+		}
+		else
+		{
+			aRow = std::clamp(aRow, 0, aMaxRows - 1);
+			if (!RowCanHaveZombies(aRow))
+			{
+				for (int r = 0; r < aMaxRows; ++r)
+				{
+					if (RowCanHaveZombies(r)) { aRow = r; break; }
+				}
+			}
+		}
+
+		// Protect against pool-only zombies on non-pool lanes
+		ZombieType aSpawnType = theZombieType;
+		if (IsZombieTypePoolOnly(aSpawnType) && mPlantRow[aRow] != PlantRowType::PLANTROW_POOL)
+		{
+			aSpawnType = ZombieType::ZOMBIE_NORMAL;
+		}
+		else if (mPlantRow[aRow] == PlantRowType::PLANTROW_POOL &&
+			!Zombie::ZombieTypeCanGoInPool(aSpawnType) && aSpawnType != ZombieType::ZOMBIE_BALLOON)
+		{
+			aSpawnType = ZombieType::ZOMBIE_DUCKY_TUBE;
+		}
+
+		int aWaveIdx = std::clamp(mCurrentWave, 0, std::max(0, mNumWaves - 1));
+		Zombie* aZ = AddZombieInRow(aSpawnType, aRow, aWaveIdx);
+		if (aZ && aSafeCount > 1)
+		{
+			// Spread multi-spawned zombies horizontally so they march in clean formation
+			float aSpread = std::min(340.0f, static_cast<float>(i * 18 + Rand(14)));
+			aZ->mPosX += aSpread;
+			aZ->mX = static_cast<int>(aZ->mPosX);
 		}
 	}
 }
@@ -5308,6 +5456,42 @@ void Board::SpawnZombieWave()
 	else
 	{
 		PVZP_ASSERT(mCurrentWave >= 0 && mCurrentWave < MAX_ZOMBIE_WAVES && mCurrentWave < mNumWaves);
+		bool aHasLaneRules = (PvzCustom::GetEffectiveCustomSpawnRowMask() != 63) || PvzCustom::HasAnyCustomRowZombieRule();
+		auto pickCustomRowAndSpawn = [&](ZombieType theDefaultType) -> Zombie* {
+			if (!aHasLaneRules)
+			{
+				return AddZombie(theDefaultType, mCurrentWave);
+			}
+			int aMaxRows = StageHas6Rows() ? 6 : 5;
+			int aEnabledRows[MAX_GRID_SIZE_Y];
+			int aEnabledCount = 0;
+			for (int r = 0; r < aMaxRows; ++r)
+			{
+				if (RowCanHaveZombies(r) && PvzCustom::IsCustomSpawnRowEnabled(r))
+					aEnabledRows[aEnabledCount++] = r;
+			}
+			if (aEnabledCount == 0)
+			{
+				// All rows disabled by user -> spawn nothing on this wave
+				return nullptr;
+			}
+			int aRow = aEnabledRows[Rand(aEnabledCount)];
+			ZombieType aFinalType = (theDefaultType == ZombieType::ZOMBIE_FLAG)
+				? theDefaultType
+				: PvzCustom::PickCustomZombieForRow(aRow, theDefaultType);
+			// Terrain compatibility guard
+			if (IsZombieTypePoolOnly(aFinalType) && mPlantRow[aRow] != PlantRowType::PLANTROW_POOL)
+			{
+				aFinalType = ZombieType::ZOMBIE_NORMAL;
+			}
+			else if (mPlantRow[aRow] == PlantRowType::PLANTROW_POOL &&
+				!Zombie::ZombieTypeCanGoInPool(aFinalType) && aFinalType != ZombieType::ZOMBIE_BALLOON)
+			{
+				aFinalType = ZombieType::ZOMBIE_DUCKY_TUBE;
+			}
+			return AddZombieInRow(aFinalType, aRow, mCurrentWave);
+		};
+
 		int aSpawnedSlots = 0;
 		for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
 		{
@@ -5320,12 +5504,12 @@ void Board::SpawnZombieWave()
 			{
 				for (int j = 0; j < MAX_ZOMBIE_FOLLOWERS; j++)
 				{
-					AddZombie(ZombieType::ZOMBIE_NORMAL, mCurrentWave);  // spawn 4 normal zombies instead of the bobsled team
+					pickCustomRowAndSpawn(ZombieType::ZOMBIE_NORMAL);  // spawn 4 normal zombies instead of the bobsled team
 				}
 			}
 			else
 			{
-				AddZombie(aZombieType, mCurrentWave);
+				pickCustomRowAndSpawn(aZombieType);
 			}
 		}
 
@@ -5340,7 +5524,7 @@ void Board::SpawnZombieWave()
 				ZombieType aPick = mZombiesInWave[mCurrentWave][Rand(aSpawnedSlots)];
 				if (aPick == ZombieType::ZOMBIE_INVALID || aPick == ZombieType::ZOMBIE_FLAG)
 					continue;
-				Zombie* aExtra = AddZombie(aPick, mCurrentWave);
+				Zombie* aExtra = pickCustomRowAndSpawn(aPick);
 				if (aExtra)
 				{
 					aExtra->mPosX += static_cast<float>(Rand(160));
@@ -5665,6 +5849,9 @@ void Board::UpdateZombieSpawning()
 		return;
 
 	if (HasLevelAwardDropped())
+		return;
+
+	if (PvzCustom::IsPauseZombieSpawningEnabled())
 		return;
 
 	if (mRiseFromGraveCounter > 0)
@@ -6287,14 +6474,15 @@ void Board::DrawBackdrop(Graphics* g)
 	default:											PVZP_ASSERT(false);											break;
 	}
 
-	if (mLevel == 1 && mApp->IsFirstTimeAdventureMode())
+	bool aHasCustomMap = PvzCustom::GetEffectiveCustomMapBackground() >= 0;
+	if (!aHasCustomMap && mLevel == 1 && mApp->IsFirstTimeAdventureMode())
 	{
 		g->DrawImage(Sexy::IMAGE_BACKGROUND1UNSODDED, -BOARD_OFFSET, 0);
 		int aWidth = PvzpAnimateCurve(0, 1000, mSodPosition, 0, Sexy::IMAGE_SOD1ROW->GetWidth(), PvzpCurves::CURVE_LINEAR);
 		Rect aSrcRect(0, 0, aWidth, Sexy::IMAGE_SOD1ROW->GetHeight());
 		g->DrawImage(Sexy::IMAGE_SOD1ROW, 239 - BOARD_OFFSET, 265, aSrcRect);
 	}
-	else if (((mLevel == 2 || mLevel == 3) && mApp->IsFirstTimeAdventureMode()) || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED)
+	else if (!aHasCustomMap && (((mLevel == 2 || mLevel == 3) && mApp->IsFirstTimeAdventureMode()) || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RESODDED))
 	{
 		g->DrawImage(Sexy::IMAGE_BACKGROUND1UNSODDED, -BOARD_OFFSET, 0);
 		g->DrawImage(Sexy::IMAGE_SOD1ROW, 239 - BOARD_OFFSET, 265);
@@ -6302,7 +6490,7 @@ void Board::DrawBackdrop(Graphics* g)
 		Rect aSrcRect(0, 0, aWidth, Sexy::IMAGE_SOD3ROW->GetHeight());
 		g->DrawImage(Sexy::IMAGE_SOD3ROW, 235 - BOARD_OFFSET, 149, aSrcRect);
 	}
-	else if (mLevel == 4 && mApp->IsFirstTimeAdventureMode())
+	else if (!aHasCustomMap && mLevel == 4 && mApp->IsFirstTimeAdventureMode())
 	{
 		g->DrawImage(Sexy::IMAGE_BACKGROUND1UNSODDED, -BOARD_OFFSET, 0);
 		g->DrawImage(Sexy::IMAGE_SOD3ROW, 235 - BOARD_OFFSET, 149);

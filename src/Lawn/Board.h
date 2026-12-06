@@ -276,6 +276,8 @@ public:
 	Zombie*				AddZombie(ZombieType theZombieType, int theFromWave);
 	void							SpawnZombieWave();
 	void							RemoveAllZombies();
+	void							ClearZombiesInRow(int theRow);
+	void							SpawnCustomZombies(int theRow, ZombieType theZombieType, int theCount);
 	void							RemoveCutsceneZombies();
 	void							SpawnZombiesFromGraves();
 	PlantingReason					CanPlantAt(int theGridX, int theGridY, SeedType theSeedType);

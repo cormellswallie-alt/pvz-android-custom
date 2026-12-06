@@ -97,6 +97,7 @@ public final class CustomSettingsDialog {
     // Tab 0: Core Gameplay & Display
     private Switch swEnabled;
     private Switch swStretchFullscreen;
+    private Switch swShowPlantStackHud;
     private Spinner spMode;
     private TextView tvModeDesc;
     private NumberControl ncGameSpeed;
@@ -105,6 +106,18 @@ public final class CustomSettingsDialog {
     private NumberControl ncCooldownMult;
 
     // Tab 1: Custom Level Configuration
+    private Spinner spCustomMap;
+    private Switch swPauseZombieSpawning;
+    private Spinner spDispatchRow;
+    private Spinner spDispatchZombie;
+    private NumberControl ncDispatchCount;
+    private final Button[] laneEnableButtons = new Button[6];
+    private final Button[] laneEditButtons = new Button[6];
+    private final boolean[] laneEnabledState = {true, true, true, true, true, true};
+    private final List<Set<Integer>> laneZombieSets = new ArrayList<>();
+    private int activeEditLane = 0;
+    private final Map<Integer, Button> laneZombieButtons = new HashMap<>();
+    private TextView tvLaneRuleSummary;
     private NumberControl ncInitialSun;
     private Switch swUnlimitedSun;
     private NumberControl ncSunCap;
@@ -127,10 +140,17 @@ public final class CustomSettingsDialog {
     private Switch swDisableGraves;
     private Switch swInfiniteMowers;
 
-    // Tab 2: Plants (Global + Per-Plant Scope Toggle)
+    // Tab 2: Plants (Global + Per-Plant Scope Toggle & Dual Simultaneous Config Slots)
     private boolean plantScopePerUnit = false;
+    private int plantActiveSlot = 0; // 0 = 配置1(主配置), 1 = 配置2(叠加副配置)
     private Button btnScopeGlobal;
     private Button btnScopePerPlant;
+    private Button btnPlantSlot1;
+    private Button btnPlantSlot2;
+    private LinearLayout globalSlot2BannerBox;
+    private Switch swGlobalSlot2Enabled;
+    private LinearLayout unitSlot2BannerBox;
+    private Spinner spUnitSlot2State;
     private LinearLayout plantGlobalContainer;
     private LinearLayout plantUnitContainer;
 
@@ -313,7 +333,7 @@ public final class CustomSettingsDialog {
         rail.addView(brand);
 
         TextView ver = new TextView(context);
-        ver.setText("v3.1.5 · 极速不黑屏");
+        ver.setText("v3.2 · 地图/双配置/叠层HUD");
         ver.setTextColor(COLOR_ACCENT);
         ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         ver.setGravity(Gravity.CENTER);
@@ -510,6 +530,8 @@ public final class CustomSettingsDialog {
         swEnabled.setOnCheckedChangeListener((b, checked) -> updateHeaderBadge());
         swStretchFullscreen = addSwitchRow(c1, "全屏铺满显示（去除手机左右黑边）",
                 "开启后画面自适应铺满整个手机屏幕含挖孔区；关闭则恢复原版 4:3");
+        swShowPlantStackHud = addSwitchRow(c1, "对局中在植物后方实时显示叠层数与效果",
+                "在每株已叠层/可成长植物后方实时显示层数(L)、攻速(F/间隔)与伤害倍率(D)");
         panel.addView(c1);
 
         // Card 2: Gameplay Mode
@@ -548,6 +570,185 @@ public final class CustomSettingsDialog {
 
     private LinearLayout buildTab1Level() {
         LinearLayout panel = makePanel();
+        if (laneZombieSets.isEmpty()) {
+            for (int r = 0; r < 6; r++) laneZombieSets.add(new HashSet<>());
+        }
+
+        // Card 0: Custom Map Selection & Real-Time Zombie Dispatch / Pause / Clear
+        LinearLayout cMap = makeCard("🗺️ 自定义地图选择 & 实时派遣僵尸控制台",
+                "自由切换 6 大经典地图，支持局内随时派遣指定路/具体僵尸/数量、清除与暂停自动刷怪", COLOR_PURPLE);
+        spCustomMap = addSpinnerRow(cMap, "自定义关卡地图（保存即生效，重开本关更完整）", CustomConfigCatalog.MAP_BACKGROUND_NAMES);
+
+        swPauseZombieSpawning = addSwitchRow(cMap, "⏸ 暂停自动刷怪波次（沙盒测试开关）",
+                "暂停关卡波次倒计时且不会误触胜利结算；手动派遣僵尸依然实时有效");
+        swPauseZombieSpawning.setOnCheckedChangeListener((b, checked) -> {
+            if (!suppressEvents && isInGame) {
+                CustomConfigBridge.trySetPauseZombieSpawning(checked);
+            }
+        });
+
+        spDispatchRow = addSpinnerRow(cMap, "实时派遣：目标行路", CustomConfigCatalog.DISPATCH_ROW_NAMES);
+        List<String> dispZLabels = new ArrayList<>();
+        for (int zId : CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS) {
+            CustomConfigCatalog.ZombieInfo zi = CustomConfigCatalog.findZombie(zId);
+            dispZLabels.add(zi != null ? ("#" + zId + " " + zi.name) : ("#" + zId));
+        }
+        spDispatchZombie = addSpinnerRow(cMap, "实时派遣：具体僵尸种类", dispZLabels.toArray(new String[0]));
+        ncDispatchCount = addNumberControl(cMap, "实时派遣：僵尸数量", "一次派遣 1 ~ 100 只（多只自动错开纵队进场）",
+                true, false, 1, 100, 1, "只",
+                new String[]{"1只", "3只", "5只", "10只", "20只", "50只"},
+                new String[]{"1", "3", "5", "10", "20", "50"}, null);
+        ncDispatchCount.setIntValue(5);
+
+        if (isInGame) {
+            LinearLayout dRow1 = makeRow(4, 4);
+            addLiveToolBtn(dRow1, "🧟 立即派遣", COLOR_ACCENT_DARK, Color.WHITE, () -> {
+                int rowSel = spDispatchRow.getSelectedItemPosition();
+                int row = (rowSel <= 0) ? -1 : (rowSel - 1);
+                int zPos = clampInt(spDispatchZombie.getSelectedItemPosition(), 0, CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length - 1);
+                int zId = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS[zPos];
+                int cnt = clampInt(ncDispatchCount.getIntOr(1), 1, 100);
+                CustomConfigBridge.trySpawnZombies(row, zId, cnt);
+                CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(zId);
+                String rowTxt = (row < 0) ? "随机路" : ("第" + (row + 1) + "路");
+                Toast.makeText(context, "✓ 已向" + rowTxt + "派遣 " + cnt + " 只" + (info != null ? info.name : "僵尸"), Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(dRow1, "🧹 清除该路", 0xFF263544, 0xFF81D4FA, () -> {
+                int rowSel = spDispatchRow.getSelectedItemPosition();
+                int row = (rowSel <= 0) ? -1 : (rowSel - 1);
+                CustomConfigBridge.tryClearZombiesInRow(row);
+                Toast.makeText(context, row < 0 ? "🧹 已清除全场僵尸" : ("🧹 已清除第 " + (row + 1) + " 路僵尸"), Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(dRow1, "💥 清空全场", 0xFF421D1D, 0xFFFFAB91, () -> {
+                CustomConfigBridge.tryClearZombiesInRow(-1);
+                Toast.makeText(context, "💥 已实时清除全场所有僵尸", Toast.LENGTH_SHORT).show();
+            });
+            cMap.addView(dRow1);
+        } else {
+            cMap.addView(makeNoteText("💡 进入对局后，可在本页或点击右下角悬浮「🧟 派遣」按钮随时实时派遣/清场/暂停！"));
+        }
+        panel.addView(cMap);
+
+        // Card 0B: Per-Lane Spawn Enable & Per-Lane Specific Zombie Types
+        LinearLayout cLane = makeCard("🛣️ 分路出怪定制（指定哪一路出怪 & 每路出什么僵尸）",
+                "勾选允许出怪的行路，并可分别为第 1~6 路指定只出哪些具体僵尸（某路留空则跟随全局出怪池）", COLOR_AMBER);
+
+        TextView tvRowEnableLbl = makeNoteText("允许自动波次出怪的行路（点击开关，5路地图自动忽略第6路）：");
+        tvRowEnableLbl.setTextColor(COLOR_TEXT);
+        cLane.addView(tvRowEnableLbl);
+
+        LinearLayout laneToggleRow = makeRow(2, 4);
+        for (int r = 0; r < 6; r++) {
+            final int rowIdx = r;
+            Button b = makePillButton("✓ " + (r + 1) + "路", COLOR_CHIP_ACTIVE, Color.WHITE, 11f);
+            b.setSingleLine(true);
+            b.setOnClickListener(v -> {
+                laneEnabledState[rowIdx] = !laneEnabledState[rowIdx];
+                refreshLaneConfigVisuals();
+            });
+            laneEnableButtons[r] = b;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(32), 1f);
+            if (r > 0) lp.setMargins(dp(4), 0, 0, 0);
+            laneToggleRow.addView(b, lp);
+        }
+        cLane.addView(laneToggleRow);
+
+        HorizontalScrollView laneQuickHsv = new HorizontalScrollView(context);
+        laneQuickHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout laneQuickRow = new LinearLayout(context);
+        laneQuickRow.setOrientation(LinearLayout.HORIZONTAL);
+        laneQuickRow.setPadding(0, dp(2), 0, dp(6));
+        addLaneMaskQuickBtn(laneQuickRow, "全路开启", 63);
+        addLaneMaskQuickBtn(laneQuickRow, "只出第3路(中路)", 1 << 2);
+        addLaneMaskQuickBtn(laneQuickRow, "只出1/3/5路", (1 << 0) | (1 << 2) | (1 << 4));
+        addLaneMaskQuickBtn(laneQuickRow, "只出2/4路", (1 << 1) | (1 << 3));
+        addLaneMaskQuickBtn(laneQuickRow, "全路关闭", 0);
+        laneQuickHsv.addView(laneQuickRow);
+        cLane.addView(laneQuickHsv);
+
+        TextView tvLaneZTitle = makeNoteText("为指定行路配置具体出怪僵尸（先点选要编辑的路，再勾选下方僵尸）：");
+        tvLaneZTitle.setTextColor(COLOR_TEXT);
+        cLane.addView(tvLaneZTitle);
+
+        LinearLayout laneEditRow = makeRow(2, 6);
+        for (int r = 0; r < 6; r++) {
+            final int rowIdx = r;
+            Button b = makePillButton((r + 1) + "路", COLOR_CHIP_BG, COLOR_SUBTEXT, 11f);
+            b.setSingleLine(true);
+            b.setOnClickListener(v -> {
+                activeEditLane = rowIdx;
+                refreshLaneConfigVisuals();
+            });
+            laneEditButtons[r] = b;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(32), 1f);
+            if (r > 0) lp.setMargins(dp(4), 0, 0, 0);
+            laneEditRow.addView(b, lp);
+        }
+        cLane.addView(laneEditRow);
+
+        LinearLayout lanePickerBox = new LinearLayout(context);
+        lanePickerBox.setOrientation(LinearLayout.VERTICAL);
+        lanePickerBox.setPadding(dp(8), dp(8), dp(8), dp(8));
+        lanePickerBox.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER_HI, 10, 1f));
+
+        HorizontalScrollView lqHsv = new HorizontalScrollView(context);
+        lqHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout lqRow = new LinearLayout(context);
+        lqRow.setOrientation(LinearLayout.HORIZONTAL);
+        lqRow.setPadding(0, 0, 0, dp(6));
+        addLaneZombieQuickBtn(lqRow, "清空(跟随全局)", new int[]{});
+        addLaneZombieQuickBtn(lqRow, "仅普通", new int[]{0});
+        addLaneZombieQuickBtn(lqRow, "仅巨人+红眼", new int[]{23, 32});
+        addLaneZombieQuickBtn(lqRow, "重甲精英", new int[]{4, 7, 12, 22, 23});
+        addLaneZombieQuickBtn(lqRow, "泳池水怪", new int[]{11, 14, 16});
+        addLaneZombieQuickBtn(lqRow, "植物僵尸", new int[]{26, 27, 28, 29, 30, 31});
+        lqHsv.addView(lqRow);
+        lanePickerBox.addView(lqHsv);
+
+        int lCols = isLandscape ? 4 : 3;
+        LinearLayout lGridRow = null;
+        laneZombieButtons.clear();
+        for (int i = 0; i < CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length; i++) {
+            if (i % lCols == 0) {
+                lGridRow = new LinearLayout(context);
+                lGridRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.setMargins(0, 0, 0, dp(5));
+                lanePickerBox.addView(lGridRow, rlp);
+            }
+            final int zId = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS[i];
+            CustomConfigCatalog.ZombieInfo zInfo = CustomConfigCatalog.findZombie(zId);
+            String shortName = (zInfo != null ? zInfo.name.replace("僵尸", "") : ("#" + zId));
+            if (shortName.isEmpty()) shortName = "普通";
+            Button btn = makePillButton(shortName, COLOR_CHIP_BG, COLOR_SUBTEXT, 11f);
+            btn.setSingleLine(true);
+            btn.setOnClickListener(v -> {
+                Set<Integer> cur = laneZombieSets.get(activeEditLane);
+                if (cur.contains(zId)) cur.remove(zId);
+                else cur.add(zId);
+                refreshLaneConfigVisuals();
+            });
+            laneZombieButtons.put(zId, btn);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(30), 1f);
+            if (i % lCols != 0) blp.setMargins(dp(4), 0, 0, 0);
+            lGridRow.addView(btn, blp);
+        }
+        int lRem = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length % lCols;
+        if (lRem != 0 && lGridRow != null) {
+            for (int k = lRem; k < lCols; k++) {
+                View spacer = new View(context);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(30), 1f);
+                slp.setMargins(dp(4), 0, 0, 0);
+                lGridRow.addView(spacer, slp);
+            }
+        }
+        cLane.addView(lanePickerBox);
+
+        tvLaneRuleSummary = makeNoteText("");
+        tvLaneRuleSummary.setTextColor(COLOR_CYAN);
+        cLane.addView(tvLaneRuleSummary);
+        panel.addView(cLane);
 
         // Card 1: Sun & Economy
         LinearLayout c1 = makeCard("☀️ 阳光经济与卡槽配置", "自由掌控开局阳光、阳光上限、天降频率与卡槽数", COLOR_AMBER);
@@ -740,9 +941,53 @@ public final class CustomSettingsDialog {
         scopeBar.addView(btnScopePerPlant, new LinearLayout.LayoutParams(0, dp(36), 1f));
         panel.addView(scopeBar);
 
+        // Dual Simultaneous Config Slot Switcher (Config 1 + Config 2 running simultaneously on the same plant!)
+        LinearLayout slotBar = new LinearLayout(context);
+        slotBar.setOrientation(LinearLayout.HORIZONTAL);
+        slotBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        slotBar.setBackground(makeRoundRect(COLOR_SIDEBAR, COLOR_PURPLE, 12, 1f));
+        LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slotLp.setMargins(0, 0, 0, dp(10));
+        slotBar.setLayoutParams(slotLp);
+
+        btnPlantSlot1 = makePillButton("⚡ 配置 1（主配置）", COLOR_ACCENT_DARK, Color.WHITE, 12f);
+        btnPlantSlot2 = makePillButton("✨ 配置 2（叠加副配置 · 同株共存）", Color.TRANSPARENT, COLOR_PURPLE, 12f);
+        btnPlantSlot1.setOnClickListener(v -> setPlantActiveSlot(0));
+        btnPlantSlot2.setOnClickListener(v -> setPlantActiveSlot(1));
+        slotBar.addView(btnPlantSlot1, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        slotBar.addView(btnPlantSlot2, new LinearLayout.LayoutParams(0, dp(34), 1.15f));
+        panel.addView(slotBar);
+
         // ---- Container A: Global Plant Settings ----
         plantGlobalContainer = new LinearLayout(context);
         plantGlobalContainer.setOrientation(LinearLayout.VERTICAL);
+
+        globalSlot2BannerBox = makeCard("✨ 全局叠加配置 2（与配置 1 同时在同一株植物上生效）",
+                "双配置并行叠加：独立叠层轨道 + 攻速/伤害相乘 + 连发/穿透/暴击/回血/双特效同时触发！", COLOR_PURPLE);
+        swGlobalSlot2Enabled = addSwitchRow(globalSlot2BannerBox, "开启全局叠加配置 2",
+                "开启后所有植物同时应用「配置 1」与「配置 2」（单体植物页也可单独为某一种植物独立开启配置 2）");
+        swGlobalSlot2Enabled.setOnCheckedChangeListener((b, checked) -> {
+            if (!suppressEvents) {
+                refreshSlotSwitcherBadges();
+                updateGlobalPreview();
+            }
+        });
+        HorizontalScrollView g2TplHsv = new HorizontalScrollView(context);
+        g2TplHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout g2TplRow = new LinearLayout(context);
+        g2TplRow.setOrientation(LinearLayout.HORIZONTAL);
+        g2TplRow.setPadding(0, dp(4), 0, dp(2));
+        addSlot2QuickTemplateBtn(g2TplRow, "🎯 命中叠伤", 0, false);
+        addSlot2QuickTemplateBtn(g2TplRow, "💀 击杀叠速", 1, false);
+        addSlot2QuickTemplateBtn(g2TplRow, "❄️ 寒冰+2连发", 2, false);
+        addSlot2QuickTemplateBtn(g2TplRow, "💨 击退+暴击", 3, false);
+        addSlot2QuickTemplateBtn(g2TplRow, "📋 复制配置1", 98, false);
+        addSlot2QuickTemplateBtn(g2TplRow, "🧹 清空配置2", 99, false);
+        g2TplHsv.addView(g2TplRow);
+        globalSlot2BannerBox.addView(g2TplHsv);
+        globalSlot2BannerBox.setVisibility(View.GONE);
+        plantGlobalContainer.addView(globalSlot2BannerBox);
 
         LinearLayout gBase = makeCard("⚙️ 全局基础数值（已解除攻速/伤害上限与卡弹限制）",
                 "任意攻速均可流畅发射，不再出现高攻速吞弹或卡死", COLOR_ACCENT);
@@ -986,6 +1231,31 @@ public final class CustomSettingsDialog {
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
         plantUnitContainer.addView(uPick);
+
+        unitSlot2BannerBox = makeCard("✨ 单体叠加配置 2（为当前植物同时应用两套自定义配置）",
+                "可给单株植物同时挂载「配置 1」+「配置 2」，例如配置1命中叠攻速、配置2击杀叠伤害+寒冰击退！", COLOR_PURPLE);
+        spUnitSlot2State = addSpinnerRow(unitSlot2BannerBox, "当前植物配置 2 生效方式", CustomConfigCatalog.SLOT2_UNIT_STATE_NAMES);
+        spUnitSlot2State.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (!suppressEvents) updateUnitPreview();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+        HorizontalScrollView u2TplHsv = new HorizontalScrollView(context);
+        u2TplHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout u2TplRow = new LinearLayout(context);
+        u2TplRow.setOrientation(LinearLayout.HORIZONTAL);
+        u2TplRow.setPadding(0, dp(4), 0, dp(2));
+        addSlot2QuickTemplateBtn(u2TplRow, "🎯 命中叠伤", 0, true);
+        addSlot2QuickTemplateBtn(u2TplRow, "💀 击杀叠速", 1, true);
+        addSlot2QuickTemplateBtn(u2TplRow, "❄️ 寒冰+2连发", 2, true);
+        addSlot2QuickTemplateBtn(u2TplRow, "💨 击退+暴击", 3, true);
+        addSlot2QuickTemplateBtn(u2TplRow, "📋 复制配置1", 98, true);
+        addSlot2QuickTemplateBtn(u2TplRow, "🧹 清空配置2", 99, true);
+        u2TplHsv.addView(u2TplRow);
+        unitSlot2BannerBox.addView(u2TplHsv);
+        unitSlot2BannerBox.setVisibility(View.GONE);
+        plantUnitContainer.addView(unitSlot2BannerBox);
 
         LinearLayout uBase = makeCard("⚙️ 单体基础数值（留空 = 继承全局）", null, COLOR_ACCENT);
         ncUnitPlantCost = addNumberControl(uBase, "指定阳光花费", "留空=继承，0~5000",
@@ -1442,6 +1712,8 @@ public final class CustomSettingsDialog {
     private void setPlantScope(boolean perUnit) {
         if (plantScopePerUnit && !perUnit) {
             saveCurrentPlantOverride(false);
+        } else if (!plantScopePerUnit && perUnit) {
+            flushCurrentGlobalPlantSlotToConfig();
         }
         plantScopePerUnit = perUnit;
         plantGlobalContainer.setVisibility(perUnit ? View.GONE : View.VISIBLE);
@@ -1457,11 +1729,402 @@ public final class CustomSettingsDialog {
                 perUnit ? COLOR_ACCENT : Color.TRANSPARENT, 9, perUnit ? 1f : 0f));
         btnScopePerPlant.setTextColor(perUnit ? Color.WHITE : COLOR_SUBTEXT);
 
+        refreshSlotSwitcherBadges();
         if (perUnit) {
             loadSelectedPlantToFields();
             refreshPlantOverrideChips();
         } else {
+            loadCurrentGlobalPlantSlotFromConfig();
             updateGlobalPreview();
+        }
+    }
+
+    private void setPlantActiveSlot(int newSlot) {
+        if (newSlot == plantActiveSlot) return;
+        if (plantScopePerUnit) {
+            saveCurrentPlantOverride(false);
+        } else {
+            flushCurrentGlobalPlantSlotToConfig();
+        }
+        plantActiveSlot = newSlot;
+        refreshSlotSwitcherBadges();
+        if (plantScopePerUnit) {
+            loadSelectedPlantToFields();
+        } else {
+            loadCurrentGlobalPlantSlotFromConfig();
+        }
+    }
+
+    private void refreshSlotSwitcherBadges() {
+        if (btnPlantSlot1 == null || btnPlantSlot2 == null) return;
+        boolean s2 = (plantActiveSlot == 1);
+        btnPlantSlot1.setBackground(makeRoundRect(
+                !s2 ? COLOR_ACCENT_DARK : Color.TRANSPARENT,
+                !s2 ? COLOR_ACCENT : Color.TRANSPARENT, 9, !s2 ? 1f : 0f));
+        btnPlantSlot1.setTextColor(!s2 ? Color.WHITE : COLOR_SUBTEXT);
+
+        boolean globalS2On = (swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked())
+                || (config != null && config.optBoolean("plantSlot2Enabled", false));
+        JSONObject p2 = (config != null) ? config.optJSONObject("plantsSlot2") : null;
+        int p2Count = (p2 != null) ? p2.length() : 0;
+        String s2Label = "✨ 配置 2（叠加副配置）";
+        if (globalS2On) s2Label = "✨ 配置 2（全局已开启）";
+        else if (p2Count > 0) s2Label = "✨ 配置 2（" + p2Count + "株已叠加）";
+        btnPlantSlot2.setText(s2Label);
+        btnPlantSlot2.setBackground(makeRoundRect(
+                s2 ? 0xFF5B2C6F : Color.TRANSPARENT,
+                s2 ? COLOR_PURPLE : Color.TRANSPARENT, 9, s2 ? 1f : 0f));
+        btnPlantSlot2.setTextColor(s2 ? Color.WHITE : COLOR_PURPLE);
+
+        if (globalSlot2BannerBox != null) {
+            globalSlot2BannerBox.setVisibility(s2 ? View.VISIBLE : View.GONE);
+        }
+        if (unitSlot2BannerBox != null) {
+            unitSlot2BannerBox.setVisibility(s2 ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void addSlot2QuickTemplateBtn(LinearLayout row, String label, int tplId, boolean isUnit) {
+        Button b = makePillButton(label, COLOR_CHIP_BG, COLOR_PURPLE, 11f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(6), 0);
+        b.setOnClickListener(v -> applySlot2QuickTemplate(tplId, isUnit));
+        row.addView(b, lp);
+    }
+
+    private void applySlot2QuickTemplate(int tplId, boolean isUnit) {
+        try {
+            if (isUnit) {
+                JSONObject p2 = config.optJSONObject("plantsSlot2");
+                if (p2 == null) { p2 = new JSONObject(); config.put("plantsSlot2", p2); }
+                String key = String.valueOf(selectedPlantId);
+                if (tplId == 99) {
+                    p2.remove(key);
+                } else if (tplId == 98) {
+                    JSONObject p1 = config.optJSONObject("plants");
+                    JSONObject src = (p1 != null) ? p1.optJSONObject(key) : null;
+                    JSONObject copy = (src != null) ? new JSONObject(src.toString()) : new JSONObject();
+                    copy.put("slotEnabled", 1);
+                    p2.put(key, copy);
+                } else {
+                    p2.put(key, CustomConfigCatalog.buildSlot2Template(tplId));
+                }
+                loadSelectedPlantToFields();
+                refreshPlantOverrideChips();
+                refreshSlotSwitcherBadges();
+            } else {
+                if (tplId == 99) {
+                    config.put("globalPlantSlot2", new JSONObject());
+                    config.put("plantSlot2Enabled", false);
+                } else if (tplId == 98) {
+                    JSONObject copy = new JSONObject();
+                    copy.put("damageMult", config.optDouble("plantDamageMult", 1.0));
+                    copy.put("fireRateMult", config.optDouble("plantFireRateMult", 1.0));
+                    copy.put("attackIntervalSec", config.optDouble("plantAttackIntervalSec", 0.0));
+                    copy.put("fireRateScalePerShot", config.optDouble("plantFireRateScalePerShot", 1.0));
+                    copy.put("fireRateAddPerShot", config.optDouble("plantFireRateAddPerShot", 0.0));
+                    copy.put("maxFireRateMult", config.optDouble("plantMaxFireRateMult", 100.0));
+                    copy.put("damageScalePerShot", config.optDouble("plantDamageScalePerShot", 1.0));
+                    copy.put("damageAddPerShot", config.optDouble("plantDamageAddPerShot", 0.0));
+                    copy.put("maxDamageMult", config.optDouble("plantMaxDamageMult", 500.0));
+                    copy.put("growthTriggerMode", config.optInt("plantGrowthTriggerMode", 0));
+                    copy.put("growthFormulaMode", config.optInt("plantGrowthFormulaMode", 0));
+                    copy.put("fireRateBasePctPerStack", config.optDouble("plantFireRateBasePctPerStack", 0.0));
+                    copy.put("damageBasePctPerStack", config.optDouble("plantDamageBasePctPerStack", 0.0));
+                    copy.put("fireRateRefValue", config.optDouble("plantFireRateRefValue", 1.0));
+                    copy.put("fireRateRefPctPerStack", config.optDouble("plantFireRateRefPctPerStack", 0.0));
+                    copy.put("damageRefValue", config.optDouble("plantDamageRefValue", 1.0));
+                    copy.put("damageRefPctPerStack", config.optDouble("plantDamageRefPctPerStack", 0.0));
+                    copy.put("growthCooldownSec", config.optDouble("plantGrowthCooldownSec", 0.0));
+                    copy.put("shotsPerStack", config.optInt("plantShotsPerStack", 1));
+                    copy.put("multishotCount", config.optInt("plantMultishotCount", 1));
+                    copy.put("pierceCount", config.optInt("plantPierceCount", 0));
+                    copy.put("critChancePct", config.optInt("plantCritChancePct", 0));
+                    copy.put("critDamageMult", config.optDouble("plantCritDamageMult", 2.0));
+                    copy.put("splashRadius", config.optInt("plantSplashRadius", 0));
+                    copy.put("splashDamagePct", config.optInt("plantSplashDamagePct", 50));
+                    copy.put("bonusEffect", config.optInt("plantBonusEffect", 0));
+                    copy.put("regenPerSec", config.optInt("plantRegenPerSec", 0));
+                    copy.put("explodeOnDeath", config.optBoolean("plantExplodeOnDeath", false) ? 1 : 0);
+                    copy.put("slotEnabled", 1);
+                    config.put("globalPlantSlot2", copy);
+                    config.put("plantSlot2Enabled", true);
+                } else {
+                    config.put("globalPlantSlot2", CustomConfigCatalog.buildSlot2Template(tplId));
+                    config.put("plantSlot2Enabled", true);
+                }
+                loadCurrentGlobalPlantSlotFromConfig();
+                refreshSlotSwitcherBadges();
+            }
+            Toast.makeText(context, tplId == 99 ? "已清空叠加配置 2" : "✓ 已填充叠加配置 2 方案", Toast.LENGTH_SHORT).show();
+        } catch (JSONException ignored) {}
+    }
+
+    private void loadCurrentGlobalPlantSlotFromConfig() {
+        suppressEvents = true;
+        try {
+            swGlobalSlot2Enabled.setChecked(config.optBoolean("plantSlot2Enabled", false));
+            if (plantActiveSlot == 0) {
+                ncGlobalPlantCost.setDoubleValue(config.optDouble("plantCostMult", 1.0));
+                ncGlobalPlantHp.setDoubleValue(config.optDouble("plantHpMult", 1.0));
+                ncGlobalPlantDmg.setDoubleValue(config.optDouble("plantDamageMult", 1.0));
+                ncGlobalPlantRate.setDoubleValue(config.optDouble("plantFireRateMult", 1.0));
+                ncGlobalAttackInterval.setDoubleValue(config.optDouble("plantAttackIntervalSec", 0.0));
+
+                ncGlobalRateScale.setDoubleValue(config.optDouble("plantFireRateScalePerShot", 1.0));
+                ncGlobalRateAdd.setDoubleValue(config.optDouble("plantFireRateAddPerShot", 0.0));
+                ncGlobalMaxRate.setDoubleValue(config.optDouble("plantMaxFireRateMult", 100.0));
+                ncGlobalDmgScale.setDoubleValue(config.optDouble("plantDamageScalePerShot", 1.0));
+                ncGlobalDmgAdd.setDoubleValue(config.optDouble("plantDamageAddPerShot", 0.0));
+                ncGlobalMaxDmg.setDoubleValue(config.optDouble("plantMaxDamageMult", 500.0));
+                spGlobalGrowthTrigger.setSelection(clampInt(config.optInt("plantGrowthTriggerMode", 0), 0, 3));
+                spGlobalGrowthFormula.setSelection(clampInt(config.optInt("plantGrowthFormulaMode", 0), 0, 2));
+                ncGlobalRateBasePct.setDoubleValue(config.optDouble("plantFireRateBasePctPerStack", 0.0));
+                ncGlobalDmgBasePct.setDoubleValue(config.optDouble("plantDamageBasePctPerStack", 0.0));
+                ncGlobalRateRefVal.setDoubleValue(config.optDouble("plantFireRateRefValue", 1.0));
+                ncGlobalRateRefPct.setDoubleValue(config.optDouble("plantFireRateRefPctPerStack", 0.0));
+                ncGlobalDmgRefVal.setDoubleValue(config.optDouble("plantDamageRefValue", 1.0));
+                ncGlobalDmgRefPct.setDoubleValue(config.optDouble("plantDamageRefPctPerStack", 0.0));
+                ncGlobalGrowthCd.setDoubleValue(config.optDouble("plantGrowthCooldownSec", 0.0));
+                ncGlobalShotsPerStack.setIntValue(config.optInt("plantShotsPerStack", 1));
+
+                ncGlobalMultishot.setIntValue(config.optInt("plantMultishotCount", 1));
+                ncGlobalPierce.setIntValue(config.optInt("plantPierceCount", 0));
+                ncGlobalCritChance.setIntValue(config.optInt("plantCritChancePct", 0));
+                ncGlobalCritMult.setDoubleValue(config.optDouble("plantCritDamageMult", 2.0));
+                ncGlobalSplashRad.setIntValue(config.optInt("plantSplashRadius", 0));
+                ncGlobalSplashPct.setIntValue(config.optInt("plantSplashDamagePct", 50));
+                spGlobalBonusEffect.setSelection(clampInt(config.optInt("plantBonusEffect", 0), 0, 5));
+                ncGlobalRegen.setIntValue(config.optInt("plantRegenPerSec", 0));
+                swGlobalExplode.setChecked(config.optBoolean("plantExplodeOnDeath", false));
+            } else {
+                JSONObject g2 = config.optJSONObject("globalPlantSlot2");
+                if (g2 == null) g2 = new JSONObject();
+                ncGlobalPlantCost.setDoubleValue(1.0);
+                ncGlobalPlantHp.setDoubleValue(1.0);
+                double dm = g2.optDouble("damageMult", -1.0);
+                ncGlobalPlantDmg.setDoubleValue(dm > 0.0 ? dm : 1.0);
+                double fm = g2.optDouble("fireRateMult", -1.0);
+                ncGlobalPlantRate.setDoubleValue(fm > 0.0 ? fm : 1.0);
+                double ai = g2.optDouble("attackIntervalSec", -1.0);
+                ncGlobalAttackInterval.setDoubleValue(ai >= 0.0 ? ai : 0.0);
+
+                double rs = g2.optDouble("fireRateScalePerShot", -1.0);
+                ncGlobalRateScale.setDoubleValue(rs >= 1.0 ? rs : 1.0);
+                double ra = g2.optDouble("fireRateAddPerShot", -1.0);
+                ncGlobalRateAdd.setDoubleValue(ra >= 0.0 ? ra : 0.0);
+                double mr = g2.optDouble("maxFireRateMult", -1.0);
+                ncGlobalMaxRate.setDoubleValue(mr >= 1.0 ? mr : 100.0);
+                double ds = g2.optDouble("damageScalePerShot", -1.0);
+                ncGlobalDmgScale.setDoubleValue(ds >= 1.0 ? ds : 1.0);
+                double da = g2.optDouble("damageAddPerShot", -1.0);
+                ncGlobalDmgAdd.setDoubleValue(da >= 0.0 ? da : 0.0);
+                double md = g2.optDouble("maxDamageMult", -1.0);
+                ncGlobalMaxDmg.setDoubleValue(md >= 1.0 ? md : 500.0);
+                int gt = g2.optInt("growthTriggerMode", 0);
+                spGlobalGrowthTrigger.setSelection(clampInt(gt >= 0 ? gt : 0, 0, 3));
+                int gf = g2.optInt("growthFormulaMode", 0);
+                spGlobalGrowthFormula.setSelection(clampInt(gf >= 0 ? gf : 0, 0, 2));
+                double rbp = g2.optDouble("fireRateBasePctPerStack", -1.0);
+                ncGlobalRateBasePct.setDoubleValue(rbp >= 0.0 ? rbp : 0.0);
+                double dbp = g2.optDouble("damageBasePctPerStack", -1.0);
+                ncGlobalDmgBasePct.setDoubleValue(dbp >= 0.0 ? dbp : 0.0);
+                double rrv = g2.optDouble("fireRateRefValue", -1.0);
+                ncGlobalRateRefVal.setDoubleValue(rrv >= 0.01 ? rrv : 1.0);
+                double rrp = g2.optDouble("fireRateRefPctPerStack", -1.0);
+                ncGlobalRateRefPct.setDoubleValue(rrp >= 0.0 ? rrp : 0.0);
+                double drv = g2.optDouble("damageRefValue", -1.0);
+                ncGlobalDmgRefVal.setDoubleValue(drv >= 0.01 ? drv : 1.0);
+                double drp = g2.optDouble("damageRefPctPerStack", -1.0);
+                ncGlobalDmgRefPct.setDoubleValue(drp >= 0.0 ? drp : 0.0);
+                double gcd = g2.optDouble("growthCooldownSec", -1.0);
+                ncGlobalGrowthCd.setDoubleValue(gcd >= 0.0 ? gcd : 0.0);
+                int sps = g2.optInt("shotsPerStack", 0);
+                ncGlobalShotsPerStack.setIntValue(sps > 0 ? sps : 1);
+
+                int ms = g2.optInt("multishotCount", 0);
+                ncGlobalMultishot.setIntValue(ms > 0 ? ms : 1);
+                int pc = g2.optInt("pierceCount", -1);
+                ncGlobalPierce.setIntValue(pc >= 0 ? pc : 0);
+                int cc = g2.optInt("critChancePct", -1);
+                ncGlobalCritChance.setIntValue(cc >= 0 ? cc : 0);
+                double cm = g2.optDouble("critDamageMult", -1.0);
+                ncGlobalCritMult.setDoubleValue(cm >= 1.5 ? cm : 2.0);
+                int sr = g2.optInt("splashRadius", -1);
+                ncGlobalSplashRad.setIntValue(sr >= 0 ? sr : 0);
+                int sp = g2.optInt("splashDamagePct", -1);
+                ncGlobalSplashPct.setIntValue(sp >= 0 ? sp : 50);
+                int be = g2.optInt("bonusEffect", -1);
+                spGlobalBonusEffect.setSelection(clampInt(be >= 0 ? be : 0, 0, 5));
+                int rg = g2.optInt("regenPerSec", -1);
+                ncGlobalRegen.setIntValue(rg >= 0 ? rg : 0);
+                swGlobalExplode.setChecked(g2.optInt("explodeOnDeath", 0) == 1);
+            }
+        } finally {
+            suppressEvents = false;
+        }
+        refreshGlobalAlgoVisibility();
+        updateGlobalPreview();
+    }
+
+    private void flushCurrentGlobalPlantSlotToConfig() {
+        try {
+            config.put("plantSlot2Enabled", swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked());
+            double gAtkInt = ncGlobalAttackInterval.getDoubleOr(0.0);
+            double clampedAtk = gAtkInt > 0.0001 ? Math.max(0.01, Math.min(5.0, gAtkInt)) : 0.0;
+            if (plantActiveSlot == 0) {
+                config.put("plantCostMult", ncGlobalPlantCost.getDoubleOr(1.0));
+                config.put("plantHpMult", ncGlobalPlantHp.getDoubleOr(1.0));
+                config.put("plantDamageMult", ncGlobalPlantDmg.getDoubleOr(1.0));
+                config.put("plantFireRateMult", ncGlobalPlantRate.getDoubleOr(1.0));
+                config.put("plantAttackIntervalSec", clampedAtk);
+
+                config.put("plantFireRateScalePerShot", ncGlobalRateScale.getDoubleOr(1.0));
+                config.put("plantFireRateAddPerShot", ncGlobalRateAdd.getDoubleOr(0.0));
+                config.put("plantMaxFireRateMult", ncGlobalMaxRate.getDoubleOr(100.0));
+                config.put("plantDamageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
+                config.put("plantDamageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
+                config.put("plantMaxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
+                config.put("plantGrowthTriggerMode", clampInt(spGlobalGrowthTrigger.getSelectedItemPosition(), 0, 3));
+                config.put("plantGrowthFormulaMode", clampInt(spGlobalGrowthFormula.getSelectedItemPosition(), 0, 2));
+                config.put("plantFireRateBasePctPerStack", ncGlobalRateBasePct.getDoubleOr(0.0));
+                config.put("plantDamageBasePctPerStack", ncGlobalDmgBasePct.getDoubleOr(0.0));
+                config.put("plantFireRateRefValue", ncGlobalRateRefVal.getDoubleOr(1.0));
+                config.put("plantFireRateRefPctPerStack", ncGlobalRateRefPct.getDoubleOr(0.0));
+                config.put("plantDamageRefValue", ncGlobalDmgRefVal.getDoubleOr(1.0));
+                config.put("plantDamageRefPctPerStack", ncGlobalDmgRefPct.getDoubleOr(0.0));
+                config.put("plantGrowthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.0));
+                config.put("plantShotsPerStack", ncGlobalShotsPerStack.getIntOr(1));
+
+                config.put("plantMultishotCount", ncGlobalMultishot.getIntOr(1));
+                config.put("plantPierceCount", ncGlobalPierce.getIntOr(0));
+                config.put("plantCritChancePct", ncGlobalCritChance.getIntOr(0));
+                config.put("plantCritDamageMult", ncGlobalCritMult.getDoubleOr(2.0));
+                config.put("plantSplashRadius", ncGlobalSplashRad.getIntOr(0));
+                config.put("plantSplashDamagePct", ncGlobalSplashPct.getIntOr(50));
+                config.put("plantBonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
+                config.put("plantRegenPerSec", ncGlobalRegen.getIntOr(0));
+                config.put("plantExplodeOnDeath", swGlobalExplode.isChecked());
+            } else {
+                JSONObject g2 = new JSONObject();
+                g2.put("cost", -1);
+                g2.put("refreshTime", -1);
+                g2.put("maxHealth", -1);
+                g2.put("damageMult", ncGlobalPlantDmg.getDoubleOr(1.0));
+                g2.put("fireRateMult", ncGlobalPlantRate.getDoubleOr(1.0));
+                g2.put("attackIntervalSec", clampedAtk > 0.0001 ? clampedAtk : -1.0);
+                g2.put("fireRateScalePerShot", ncGlobalRateScale.getDoubleOr(1.0));
+                g2.put("fireRateAddPerShot", ncGlobalRateAdd.getDoubleOr(0.0));
+                g2.put("maxFireRateMult", ncGlobalMaxRate.getDoubleOr(100.0));
+                g2.put("damageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
+                g2.put("damageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
+                g2.put("maxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
+                g2.put("growthTriggerMode", clampInt(spGlobalGrowthTrigger.getSelectedItemPosition(), 0, 3));
+                g2.put("growthFormulaMode", clampInt(spGlobalGrowthFormula.getSelectedItemPosition(), 0, 2));
+                g2.put("fireRateBasePctPerStack", ncGlobalRateBasePct.getDoubleOr(0.0));
+                g2.put("damageBasePctPerStack", ncGlobalDmgBasePct.getDoubleOr(0.0));
+                g2.put("fireRateRefValue", ncGlobalRateRefVal.getDoubleOr(1.0));
+                g2.put("fireRateRefPctPerStack", ncGlobalRateRefPct.getDoubleOr(0.0));
+                g2.put("damageRefValue", ncGlobalDmgRefVal.getDoubleOr(1.0));
+                g2.put("damageRefPctPerStack", ncGlobalDmgRefPct.getDoubleOr(0.0));
+                g2.put("growthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.0));
+                g2.put("shotsPerStack", ncGlobalShotsPerStack.getIntOr(1));
+                g2.put("multishotCount", ncGlobalMultishot.getIntOr(1));
+                g2.put("pierceCount", ncGlobalPierce.getIntOr(0));
+                g2.put("critChancePct", ncGlobalCritChance.getIntOr(0));
+                g2.put("critDamageMult", ncGlobalCritMult.getDoubleOr(2.0));
+                g2.put("splashRadius", ncGlobalSplashRad.getIntOr(0));
+                g2.put("splashDamagePct", ncGlobalSplashPct.getIntOr(50));
+                g2.put("bonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
+                g2.put("regenPerSec", ncGlobalRegen.getIntOr(0));
+                g2.put("explodeOnDeath", swGlobalExplode.isChecked() ? 1 : 0);
+                g2.put("slotEnabled", (swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked()) ? 1 : 0);
+                config.put("globalPlantSlot2", g2);
+            }
+        } catch (JSONException ignored) {}
+    }
+
+    private void addLaneMaskQuickBtn(LinearLayout row, String label, int mask) {
+        Button b = makePillButton(label, COLOR_CHIP_BG, COLOR_CYAN, 11f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(6), 0);
+        b.setOnClickListener(v -> {
+            for (int r = 0; r < 6; r++) laneEnabledState[r] = (mask & (1 << r)) != 0;
+            refreshLaneConfigVisuals();
+        });
+        row.addView(b, lp);
+    }
+
+    private void addLaneZombieQuickBtn(LinearLayout row, String label, int[] ids) {
+        Button b = makePillButton(label, COLOR_CHIP_BG, COLOR_AMBER, 11f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(6), 0);
+        b.setOnClickListener(v -> {
+            Set<Integer> cur = laneZombieSets.get(activeEditLane);
+            cur.clear();
+            for (int id : ids) cur.add(id);
+            refreshLaneConfigVisuals();
+        });
+        row.addView(b, lp);
+    }
+
+    private void refreshLaneConfigVisuals() {
+        for (int r = 0; r < 6; r++) {
+            boolean en = laneEnabledState[r];
+            if (laneEnableButtons[r] != null) {
+                laneEnableButtons[r].setText((en ? "✓ " : "✕ ") + (r + 1) + "路");
+                laneEnableButtons[r].setTextColor(en ? Color.WHITE : COLOR_MUTED);
+                laneEnableButtons[r].setBackground(makeRoundRect(
+                        en ? COLOR_CHIP_ACTIVE : 0xFF1F1616,
+                        en ? COLOR_ACCENT : COLOR_BORDER, 9, en ? 1.2f : 0.7f));
+            }
+            if (laneEditButtons[r] != null) {
+                int zCnt = laneZombieSets.get(r).size();
+                boolean active = (r == activeEditLane);
+                laneEditButtons[r].setText(zCnt > 0 ? ((r + 1) + "路(" + zCnt + ")") : ((r + 1) + "路"));
+                laneEditButtons[r].setTextColor(active ? Color.WHITE : (zCnt > 0 ? COLOR_AMBER : COLOR_SUBTEXT));
+                laneEditButtons[r].setBackground(makeRoundRect(
+                        active ? 0xFF5B2C6F : COLOR_CHIP_BG,
+                        active ? COLOR_PURPLE : (zCnt > 0 ? COLOR_AMBER : COLOR_BORDER), 9, active ? 1.3f : 0.8f));
+            }
+        }
+        Set<Integer> cur = laneZombieSets.get(activeEditLane);
+        for (int zId : CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS) {
+            Button b = laneZombieButtons.get(zId);
+            if (b != null) {
+                boolean checked = cur.contains(zId);
+                CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(zId);
+                String shortName = (info != null ? info.name.replace("僵尸", "") : ("#" + zId));
+                if (shortName.isEmpty()) shortName = "普通";
+                b.setText(checked ? ("✓ " + shortName) : shortName);
+                b.setTextColor(checked ? Color.WHITE : COLOR_SUBTEXT);
+                b.setBackground(makeRoundRect(
+                        checked ? COLOR_CHIP_ACTIVE : COLOR_CHIP_BG,
+                        checked ? COLOR_AMBER : COLOR_BORDER, 9, checked ? 1.2f : 0.7f));
+            }
+        }
+        if (tvLaneRuleSummary != null) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("当前编辑：第 ").append(activeEditLane + 1).append(" 路");
+            if (cur.isEmpty()) {
+                sb.append("（未限定，跟随全局出怪池）");
+            } else {
+                sb.append(" 已指定 ").append(cur.size()).append(" 种僵尸");
+            }
+            StringBuilder customRows = new StringBuilder();
+            for (int r = 0; r < 6; r++) {
+                if (!laneZombieSets.get(r).isEmpty()) {
+                    if (customRows.length() > 0) customRows.append(" ｜ ");
+                    customRows.append(r + 1).append("路(").append(laneZombieSets.get(r).size()).append("种)");
+                }
+            }
+            if (customRows.length() > 0) {
+                sb.append("\n已单独配置僵尸的行路：").append(customRows);
+            }
+            tvLaneRuleSummary.setText(sb.toString());
         }
     }
 
@@ -1471,6 +2134,7 @@ public final class CustomSettingsDialog {
             // Tab 0
             swEnabled.setChecked(config.optBoolean("enabled", true));
             swStretchFullscreen.setChecked(config.optBoolean("stretchFullscreen", true));
+            swShowPlantStackHud.setChecked(config.optBoolean("showPlantStackHud", true));
             int mode = clampInt(config.optInt("gameplayMode", 0), 0, CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1);
             spMode.setSelection(mode);
             tvModeDesc.setText(CustomConfigCatalog.GAMEPLAY_MODE_DESCS[mode]);
@@ -1479,7 +2143,32 @@ public final class CustomSettingsDialog {
             swNoCooldown.setChecked(config.optBoolean("noCooldown", false));
             ncCooldownMult.setDoubleValue(config.optDouble("cooldownMult", 1.0));
 
-            // Tab 1
+            // Tab 1 - Map, Pause, Per-lane rules
+            int cMap = config.optInt("customMapBackground", -1);
+            spCustomMap.setSelection((cMap >= 0 && cMap <= 5) ? (cMap + 1) : 0);
+            boolean pausedNow = isInGame
+                    ? CustomConfigBridge.tryIsPauseZombieSpawning(config.optBoolean("pauseZombieSpawning", false))
+                    : config.optBoolean("pauseZombieSpawning", false);
+            swPauseZombieSpawning.setChecked(pausedNow);
+            int rowMask = clampInt(config.optInt("customSpawnRowMask", 63), 0, 63);
+            for (int r = 0; r < 6; r++) {
+                laneEnabledState[r] = (rowMask & (1 << r)) != 0;
+                laneZombieSets.get(r).clear();
+            }
+            JSONObject rzt = config.optJSONObject("rowZombieTypes");
+            if (rzt != null) {
+                for (int r = 0; r < 6; r++) {
+                    JSONArray arr = rzt.optJSONArray(String.valueOf(r));
+                    if (arr != null) {
+                        for (int k = 0; k < arr.length(); k++) {
+                            int zid = arr.optInt(k, -1);
+                            if (zid >= 0) laneZombieSets.get(r).add(zid);
+                        }
+                    }
+                }
+            }
+            refreshLaneConfigVisuals();
+
             ncInitialSun.setIntValue(config.optInt("initialSun", -1));
             swUnlimitedSun.setChecked(config.optBoolean("unlimitedSun", false));
             ncSunCap.setIntValue(config.optInt("sunCap", 9990));
@@ -1510,7 +2199,9 @@ public final class CustomSettingsDialog {
             swDisableGraves.setChecked(config.optBoolean("disableGraves", false));
             swInfiniteMowers.setChecked(config.optBoolean("infiniteMowers", false));
 
-            // Tab 2 - Global Plants
+            // Tab 2 - Global Plants (reset view to Slot 1 cleanly on full bind)
+            plantActiveSlot = 0;
+            swGlobalSlot2Enabled.setChecked(config.optBoolean("plantSlot2Enabled", false));
             ncGlobalPlantCost.setDoubleValue(config.optDouble("plantCostMult", 1.0));
             ncGlobalPlantHp.setDoubleValue(config.optDouble("plantHpMult", 1.0));
             ncGlobalPlantDmg.setDoubleValue(config.optDouble("plantDamageMult", 1.0));
@@ -1553,6 +2244,7 @@ public final class CustomSettingsDialog {
         }
 
         updateHeaderBadge();
+        refreshSlotSwitcherBadges();
         refreshGlobalAlgoVisibility();
         updateGlobalPreview();
         loadSelectedPlantToFields();
@@ -1562,20 +2254,44 @@ public final class CustomSettingsDialog {
     }
 
     private void collectViewsIntoConfig() {
-        // Also flush whichever unit editor is active so user edits are never lost
+        // Flush whichever plant/zombie editor slot is active so edits are never lost
         if (plantScopePerUnit) {
             saveCurrentPlantOverride(false);
+        } else {
+            flushCurrentGlobalPlantSlotToConfig();
         }
         saveCurrentZombieOverride(false);
 
         try {
             config.put("enabled", swEnabled.isChecked());
             config.put("stretchFullscreen", swStretchFullscreen.isChecked());
+            config.put("showPlantStackHud", swShowPlantStackHud.isChecked());
             config.put("gameplayMode", spMode.getSelectedItemPosition());
             config.put("gameSpeed", ncGameSpeed.getDoubleOr(1.0));
             config.put("autoCollectSun", swAutoCollect.isChecked());
             config.put("noCooldown", swNoCooldown.isChecked());
             config.put("cooldownMult", ncCooldownMult.getDoubleOr(1.0));
+
+            int mapSel = spCustomMap.getSelectedItemPosition();
+            config.put("customMapBackground", mapSel <= 0 ? -1 : (mapSel - 1));
+            int rowMask = 0;
+            for (int r = 0; r < 6; r++) {
+                if (laneEnabledState[r]) rowMask |= (1 << r);
+            }
+            config.put("customSpawnRowMask", rowMask);
+            JSONObject rztOut = new JSONObject();
+            for (int r = 0; r < 6; r++) {
+                Set<Integer> s = laneZombieSets.get(r);
+                if (!s.isEmpty()) {
+                    JSONArray arr = new JSONArray();
+                    for (int zId : CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS) {
+                        if (s.contains(zId)) arr.put(zId);
+                    }
+                    if (arr.length() > 0) rztOut.put(String.valueOf(r), arr);
+                }
+            }
+            config.put("rowZombieTypes", rztOut);
+            config.put("pauseZombieSpawning", swPauseZombieSpawning.isChecked());
 
             config.put("initialSun", ncInitialSun.getIntOr(-1));
             config.put("unlimitedSun", swUnlimitedSun.isChecked());
@@ -1603,39 +2319,16 @@ public final class CustomSettingsDialog {
             config.put("disableGraves", swDisableGraves.isChecked());
             config.put("infiniteMowers", swInfiniteMowers.isChecked());
 
-            config.put("plantCostMult", ncGlobalPlantCost.getDoubleOr(1.0));
-            config.put("plantHpMult", ncGlobalPlantHp.getDoubleOr(1.0));
-            config.put("plantDamageMult", ncGlobalPlantDmg.getDoubleOr(1.0));
-            config.put("plantFireRateMult", ncGlobalPlantRate.getDoubleOr(1.0));
-            double gAtkInt = ncGlobalAttackInterval.getDoubleOr(0.0);
-            config.put("plantAttackIntervalSec", gAtkInt > 0.0001 ? Math.max(0.01, Math.min(5.0, gAtkInt)) : 0.0);
-
-            config.put("plantFireRateScalePerShot", ncGlobalRateScale.getDoubleOr(1.0));
-            config.put("plantFireRateAddPerShot", ncGlobalRateAdd.getDoubleOr(0.0));
-            config.put("plantMaxFireRateMult", ncGlobalMaxRate.getDoubleOr(100.0));
-            config.put("plantDamageScalePerShot", ncGlobalDmgScale.getDoubleOr(1.0));
-            config.put("plantDamageAddPerShot", ncGlobalDmgAdd.getDoubleOr(0.0));
-            config.put("plantMaxDamageMult", ncGlobalMaxDmg.getDoubleOr(500.0));
-            config.put("plantGrowthTriggerMode", clampInt(spGlobalGrowthTrigger.getSelectedItemPosition(), 0, 3));
-            config.put("plantGrowthFormulaMode", clampInt(spGlobalGrowthFormula.getSelectedItemPosition(), 0, 2));
-            config.put("plantFireRateBasePctPerStack", ncGlobalRateBasePct.getDoubleOr(0.0));
-            config.put("plantDamageBasePctPerStack", ncGlobalDmgBasePct.getDoubleOr(0.0));
-            config.put("plantFireRateRefValue", ncGlobalRateRefVal.getDoubleOr(1.0));
-            config.put("plantFireRateRefPctPerStack", ncGlobalRateRefPct.getDoubleOr(0.0));
-            config.put("plantDamageRefValue", ncGlobalDmgRefVal.getDoubleOr(1.0));
-            config.put("plantDamageRefPctPerStack", ncGlobalDmgRefPct.getDoubleOr(0.0));
-            config.put("plantGrowthCooldownSec", ncGlobalGrowthCd.getDoubleOr(0.0));
-            config.put("plantShotsPerStack", ncGlobalShotsPerStack.getIntOr(1));
-
-            config.put("plantMultishotCount", ncGlobalMultishot.getIntOr(1));
-            config.put("plantPierceCount", ncGlobalPierce.getIntOr(0));
-            config.put("plantCritChancePct", ncGlobalCritChance.getIntOr(0));
-            config.put("plantCritDamageMult", ncGlobalCritMult.getDoubleOr(2.0));
-            config.put("plantSplashRadius", ncGlobalSplashRad.getIntOr(0));
-            config.put("plantSplashDamagePct", ncGlobalSplashPct.getIntOr(50));
-            config.put("plantBonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
-            config.put("plantRegenPerSec", ncGlobalRegen.getIntOr(0));
-            config.put("plantExplodeOnDeath", swGlobalExplode.isChecked());
+            config.put("plantSlot2Enabled", swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked());
+            if (config.optJSONObject("globalPlantSlot2") == null) {
+                config.put("globalPlantSlot2", new JSONObject());
+            }
+            if (config.optJSONObject("plantsSlot2") == null) {
+                config.put("plantsSlot2", new JSONObject());
+            }
+            if (plantActiveSlot == 0 && !plantScopePerUnit) {
+                flushCurrentGlobalPlantSlotToConfig();
+            }
 
             config.put("zombieHpMult", ncZombieHp.getDoubleOr(1.0));
             config.put("zombieSpeedMult", ncZombieSpeed.getDoubleOr(1.0));
@@ -1855,11 +2548,18 @@ public final class CustomSettingsDialog {
         String pace = formatGrowthPaceLine(triggerMode, formulaMode, shotsPerStack, growthCd);
         String intLine = formatAttackIntervalLine(atkInt, formulaMode, rBase, rScale, rAdd, rBasePct, rRefVal, rRefPct, rMax);
 
-        tvGlobalPreview.setText("📈 动态成长实时预览（单株植物叠层曲线）\n"
+        String slotHead = (plantActiveSlot == 1)
+                ? "✨ 【全局配置 2（叠加副配置）】动态成长预览\n"
+                : "📈 【全局配置 1（主配置）】动态成长实时预览\n";
+        String dualNote = (swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked())
+                ? "\n✨ 双配置叠加已开启：配置 1 与 配置 2 同时在植物上并行生效！"
+                : "";
+        tvGlobalPreview.setText(slotHead
                 + intLine
                 + pace + "\n"
                 + formatCurveLine("⚡", "攻速", formulaMode, rBase, rScale, rAdd, rBasePct, rRefVal, rRefPct, rMax) + "\n"
-                + formatCurveLine("💥", "伤害", formulaMode, dBase, dScale, dAdd, dBasePct, dRefVal, dRefPct, dMax));
+                + formatCurveLine("💥", "伤害", formulaMode, dBase, dScale, dAdd, dBasePct, dRefVal, dRefPct, dMax)
+                + dualNote);
     }
 
     private void updateUnitPreview() {
@@ -1898,11 +2598,16 @@ public final class CustomSettingsDialog {
 
         CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
         String name = (info != null) ? info.name : ("#" + selectedPlantId);
-        tvUnitPreview.setText("📈 「" + name + "」实际生效曲线预览（留空项已自动合并全局）\n"
+        String slotTag = (plantActiveSlot == 1) ? "【配置 2 · 叠加副配置】" : "【配置 1 · 主配置】";
+        String dualNote = (plantActiveSlot == 1)
+                ? "\n✨ 开启后将与「配置 1」同时在「" + name + "」上叠加（双独立叠层 + 攻速/伤害相乘 + 双特效共存）"
+                : "";
+        tvUnitPreview.setText("📈 「" + name + "」" + slotTag + "曲线预览\n"
                 + intLine
                 + pace + "\n"
                 + formatCurveLine("⚡", "攻速", formulaMode, rBase, rScale, rAdd, rBasePct, rRefVal, rRefPct, rMax) + "\n"
-                + formatCurveLine("💥", "伤害", formulaMode, dBase, dScale, dAdd, dBasePct, dRefVal, dRefPct, dMax));
+                + formatCurveLine("💥", "伤害", formulaMode, dBase, dScale, dAdd, dBasePct, dRefVal, dRefPct, dMax)
+                + dualNote);
     }
 
     // ==================== PER-PLANT & PER-ZOMBIE LOGIC ====================
@@ -1942,11 +2647,16 @@ public final class CustomSettingsDialog {
                 "原版参考：阳光 %d  |  冷却 %.1f 秒  |  生命 %d",
                 info.baseCost, info.baseCooldownSec, info.baseHp));
 
-        JSONObject plants = config.optJSONObject("plants");
+        String bucketKey = (plantActiveSlot == 1) ? "plantsSlot2" : "plants";
+        JSONObject plants = config.optJSONObject(bucketKey);
         JSONObject ov = (plants != null) ? plants.optJSONObject(String.valueOf(info.id)) : null;
 
         suppressEvents = true;
         try {
+            if (spUnitSlot2State != null) {
+                int se = (ov != null) ? ov.optInt("slotEnabled", -1) : -1;
+                spUnitSlot2State.setSelection(se == 0 ? 1 : (se == 1 ? 2 : 0));
+            }
             setUnitInt(ncUnitPlantCost, ov, "cost", 0);
             if (ov != null && ov.optInt("refreshTime", -1) >= 0) {
                 ncUnitPlantCd.setDoubleValue(ov.optInt("refreshTime", 0) / 100.0);
@@ -1999,10 +2709,11 @@ public final class CustomSettingsDialog {
         CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
         if (info == null) return;
         try {
-            JSONObject plants = config.optJSONObject("plants");
+            String bucketKey = (plantActiveSlot == 1) ? "plantsSlot2" : "plants";
+            JSONObject plants = config.optJSONObject(bucketKey);
             if (plants == null) {
                 plants = new JSONObject();
-                config.put("plants", plants);
+                config.put(bucketKey, plants);
             }
 
             int cost = ncUnitPlantCost.isBlank() ? -1 : ncUnitPlantCost.getIntOr(-1);
@@ -2048,6 +2759,8 @@ public final class CustomSettingsDialog {
             int regen = ncUnitRegen.isBlank() ? -1 : ncUnitRegen.getIntOr(-1);
             int expSel = spUnitExplode.getSelectedItemPosition();
             int explode = expSel == 1 ? 0 : (expSel == 2 ? 1 : -1);
+            int slotEnSel = (plantActiveSlot == 1 && spUnitSlot2State != null) ? spUnitSlot2State.getSelectedItemPosition() : 0;
+            int slotEnabled = (plantActiveSlot == 1) ? (slotEnSel == 1 ? 0 : (slotEnSel == 2 ? 1 : -1)) : -1;
 
             boolean anySet = cost >= 0 || refreshTime >= 0 || maxHp > 0 || dmgMult > 0 || rateMult > 0
                     || atkInterval >= 0.0
@@ -2059,13 +2772,14 @@ public final class CustomSettingsDialog {
                     || dmgRefVal >= 0.01 || dmgRefPct >= 0.0
                     || growthCd >= 0.0 || shotsPerStack > 0
                     || multishot > 0 || pierce >= 0 || critPct >= 0 || critMult >= 1.5
-                    || splashRad >= 0 || splashPct >= 0 || bonusEffect >= 0 || regen >= 0 || explode >= 0;
+                    || splashRad >= 0 || splashPct >= 0 || bonusEffect >= 0 || regen >= 0 || explode >= 0
+                    || slotEnabled >= 0;
 
             String key = String.valueOf(info.id);
             if (!anySet) {
                 plants.remove(key);
                 if (showToast) {
-                    Toast.makeText(context, info.name + " 各项均为留空，已恢复继承全局", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, info.name + (plantActiveSlot == 1 ? " 配置 2 为空，已恢复继承" : " 各项均为留空，已恢复继承全局"), Toast.LENGTH_SHORT).show();
                 }
             } else {
                 JSONObject ov = new JSONObject();
@@ -2100,54 +2814,73 @@ public final class CustomSettingsDialog {
                 ov.put("bonusEffect", bonusEffect);
                 ov.put("regenPerSec", regen);
                 ov.put("explodeOnDeath", explode);
+                ov.put("slotEnabled", slotEnabled);
                 plants.put(key, ov);
                 if (showToast) {
-                    Toast.makeText(context, "✓ 已保存「" + info.name + "」单体配置", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "✓ 已保存「" + info.name + "」" + (plantActiveSlot == 1 ? "叠加配置 2" : "主配置 1"), Toast.LENGTH_SHORT).show();
                 }
             }
             refreshPlantOverrideChips();
+            refreshSlotSwitcherBadges();
         } catch (JSONException ignored) {}
     }
 
     private void clearCurrentPlantOverride() {
-        JSONObject plants = config.optJSONObject("plants");
+        String bucketKey = (plantActiveSlot == 1) ? "plantsSlot2" : "plants";
+        JSONObject plants = config.optJSONObject(bucketKey);
         if (plants != null) {
             plants.remove(String.valueOf(selectedPlantId));
         }
         loadSelectedPlantToFields();
         refreshPlantOverrideChips();
+        refreshSlotSwitcherBadges();
         CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(selectedPlantId);
-        Toast.makeText(context, "已清除" + (info != null ? "「" + info.name + "」" : "当前植物") + "覆写", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, "已清除" + (info != null ? "「" + info.name + "」" : "当前植物")
+                + (plantActiveSlot == 1 ? "配置 2" : "配置 1"), Toast.LENGTH_SHORT).show();
     }
 
     private void refreshPlantOverrideChips() {
         if (plantOverrideChipsBox == null) return;
         plantOverrideChipsBox.removeAllViews();
-        JSONObject plants = config.optJSONObject("plants");
-        int count = 0;
-        if (plants != null) {
-            Iterator<String> it = plants.keys();
+        JSONObject p1 = config.optJSONObject("plants");
+        JSONObject p2 = config.optJSONObject("plantsSlot2");
+        Set<Integer> ids = new java.util.TreeSet<>();
+        if (p1 != null) {
+            Iterator<String> it = p1.keys();
             while (it.hasNext()) {
-                String k = it.next();
-                int id;
-                try { id = Integer.parseInt(k); } catch (NumberFormatException e) { continue; }
-                CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(id);
-                String name = info != null ? info.name : ("#" + id);
-                Button chip = makePillButton("🌱 " + name, COLOR_CHIP_ACTIVE, COLOR_TEXT, 11.5f);
-                chip.setBackground(makeRoundRect(COLOR_CHIP_ACTIVE, COLOR_ACCENT, 14, 1f));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.setMargins(0, dp(2), dp(6), dp(2));
-                final int targetId = id;
-                chip.setOnClickListener(v -> {
-                    saveCurrentPlantOverride(false);
-                    selectedPlantId = targetId;
-                    etPlantSearch.setText("");
-                    refreshPlantSpinnerFilter("");
-                });
-                plantOverrideChipsBox.addView(chip, lp);
-                count++;
+                try { ids.add(Integer.parseInt(it.next())); } catch (NumberFormatException ignored) {}
             }
+        }
+        if (p2 != null) {
+            Iterator<String> it = p2.keys();
+            while (it.hasNext()) {
+                try { ids.add(Integer.parseInt(it.next())); } catch (NumberFormatException ignored) {}
+            }
+        }
+        int count = 0;
+        for (int id : ids) {
+            String k = String.valueOf(id);
+            boolean has1 = p1 != null && p1.has(k);
+            boolean has2 = p2 != null && p2.has(k);
+            CustomConfigCatalog.PlantInfo info = CustomConfigCatalog.findPlant(id);
+            String name = info != null ? info.name : ("#" + id);
+            String badge = (has1 && has2) ? ("🔥 " + name + " ①+②")
+                    : (has2 ? ("✨ " + name + " ②") : ("🌱 " + name + " ①"));
+            int strokeColor = (has1 && has2) ? COLOR_AMBER : (has2 ? COLOR_PURPLE : COLOR_ACCENT);
+            Button chip = makePillButton(badge, COLOR_CHIP_ACTIVE, COLOR_TEXT, 11.5f);
+            chip.setBackground(makeRoundRect(COLOR_CHIP_ACTIVE, strokeColor, 14, 1f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, dp(2), dp(6), dp(2));
+            final int targetId = id;
+            chip.setOnClickListener(v -> {
+                saveCurrentPlantOverride(false);
+                selectedPlantId = targetId;
+                etPlantSearch.setText("");
+                refreshPlantSpinnerFilter("");
+            });
+            plantOverrideChipsBox.addView(chip, lp);
+            count++;
         }
         tvPlantOverrideEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
         if (btnScopePerPlant != null) {

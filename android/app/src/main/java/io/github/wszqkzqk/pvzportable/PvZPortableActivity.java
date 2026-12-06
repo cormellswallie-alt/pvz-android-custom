@@ -236,6 +236,78 @@ public class PvZPortableActivity extends SDLActivity {
         });
 
         mLayout.addView(btn, lp);
+
+        // Secondary compact floating pill for 1-tap Live Zombie Dispatch / Pause / Clear
+        TextView spawnBtn = new TextView(this);
+        spawnBtn.setText("🧟 派遣");
+        spawnBtn.setTextColor(Color.WHITE);
+        spawnBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        spawnBtn.setGravity(Gravity.CENTER);
+        spawnBtn.setPadding(padH, padV, padH, padV);
+        spawnBtn.setAlpha(0.82f);
+
+        GradientDrawable spawnBg = new GradientDrawable();
+        spawnBg.setColor(0xCC4A2511);
+        spawnBg.setCornerRadius(16 * density);
+        spawnBg.setStroke(Math.round(1 * density), 0xCCFFB74D);
+        spawnBtn.setBackground(spawnBg);
+        spawnBtn.setElevation(8 * density);
+
+        RelativeLayout.LayoutParams slp = new RelativeLayout.LayoutParams(
+            RelativeLayout.LayoutParams.WRAP_CONTENT,
+            RelativeLayout.LayoutParams.WRAP_CONTENT
+        );
+        slp.addRule(RelativeLayout.ALIGN_PARENT_END);
+        slp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        slp.setMargins(0, 0, Math.round(14 * density), Math.round(54 * density));
+
+        spawnBtn.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private float dX, dY;
+            private boolean dragging = false;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = event.getRawX();
+                        downRawY = event.getRawY();
+                        dX = v.getX() - downRawX;
+                        dY = v.getY() - downRawY;
+                        dragging = false;
+                        v.setAlpha(1.0f);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = Math.abs(event.getRawX() - downRawX);
+                        float dy = Math.abs(event.getRawY() - downRawY);
+                        if (!dragging && (dx > touchSlop || dy > touchSlop)) {
+                            dragging = true;
+                        }
+                        if (dragging && mLayout != null) {
+                            float maxX = Math.max(0f, mLayout.getWidth() - v.getWidth());
+                            float maxY = Math.max(0f, mLayout.getHeight() - v.getHeight());
+                            float nx = Math.max(0f, Math.min(maxX, event.getRawX() + dX));
+                            float ny = Math.max(0f, Math.min(maxY, event.getRawY() + dY));
+                            v.setX(nx);
+                            v.setY(ny);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        v.setAlpha(0.82f);
+                        if (!dragging) {
+                            LiveZombieDispatchDialog.show(PvZPortableActivity.this, PvZPortableActivity.this::hideSystemUI);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(0.82f);
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+
+        mLayout.addView(spawnBtn, slp);
     }
 
     private void dispatchBackToSdl() {
