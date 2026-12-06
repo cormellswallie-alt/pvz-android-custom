@@ -1550,6 +1550,8 @@ void Zombie::ZombieCatapultFire(Plant* thePlant)
 	mApp->PlayFoley(FoleyType::FOLEY_BASKETBALL);
 
 	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_BASKETBALL);
+	if (!aProjectile)
+		return;
 	float aRangeX = aOriginX - aTargetX - 20.0f;
 	float aRangeY = aTargetY - aOriginY;
 	if (aRangeX < 40.0f)
@@ -2358,16 +2360,19 @@ void Zombie::UpdateZombiePeaHead()
 		{
 			aOriginX += 90.0f * mScaleZombie;
 			Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_PEA);
-			aProjectile->mDamageRangeFlags = 1;
+			if (aProjectile)
+				aProjectile->mDamageRangeFlags = 1;
 		}
 		else
 		{
 			Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+			if (aProjectile)
+				aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 		}
 #else
 		Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+		if (aProjectile)
+			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 #endif
 
 		mPhaseCounter = 150;
@@ -2478,16 +2483,19 @@ void Zombie::UpdateZombieGatlingHead()
 		{
 			aOriginX += 90.0f * mScaleZombie;
 			Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_PEA);
-			aProjectile->mDamageRangeFlags = 1;
+			if (aProjectile)
+				aProjectile->mDamageRangeFlags = 1;
 		}
 		else
 		{
 			Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+			if (aProjectile)
+				aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 		}
 #else
 		Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-		aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+		if (aProjectile)
+			aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
 #endif
 	}
 	else if (mPhaseCounter == 0)
@@ -9744,6 +9752,15 @@ void Zombie::MarkCustomAttacker(PlantID thePlantID)
 	if (!mCustomKillCounted && !IsDeadOrDying() && mHasHead && thePlantID != PlantID::PLANTID_NULL)
 	{
 		mCustomLastAttackerPlantID = thePlantID;
+		if (PvzCustom::IsCustomActive() && !mMindControlled && mBoard && mFromWave != ZOMBIE_WAVE_UI &&
+			(!mApp || mApp->mGameScene == GameScenes::SCENE_PLAYING))
+		{
+			Plant* aAttacker = mBoard->mPlants.DataArrayTryToGet(thePlantID);
+			if (aAttacker && !aAttacker->mDead && !aAttacker->mSquished)
+			{
+				aAttacker->RecordCustomHit();
+			}
+		}
 	}
 }
 

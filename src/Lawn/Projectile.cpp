@@ -30,6 +30,7 @@
 #include "../PvzpLib/PvzpFoley.h"
 #include "../PvzpLib/PvzpDebug.h"
 #include "../PvzpLib/Reanimator.h"
+#include "../PvzpLib/PvzpParticle.h"
 #include "../PvzpLib/EffectSystem.h"
 #include "../PvzpLib/Attachment.h"
 #include "Widget/AchievementsScreen.h"
@@ -109,7 +110,10 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
 	mCustomSourcePlantID = PlantID::PLANTID_NULL;
 
-	bool aSkipTrail = (mBoard && mBoard->mProjectiles.mSize > 256);
+	bool aSkipTrail = (mBoard && mBoard->mProjectiles.mSize > 160) ||
+		(mApp && mApp->mEffectSystem &&
+			(mApp->mEffectSystem->mParticleHolder->mParticleSystems.mSize > 1024 ||
+			 mApp->mEffectSystem->mAttachmentHolder->mAttachments.mSize > 2048));
 
 	switch (mProjectileType)
 	{
@@ -852,7 +856,10 @@ void Projectile::PlayImpactSound(Zombie* theZombie)
 
 void Projectile::DoImpact(Zombie* theZombie)
 {
-	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 256);
+	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 160) ||
+		(mApp && mApp->mEffectSystem &&
+			(mApp->mEffectSystem->mParticleHolder->mParticleSystems.mSize > 1024 ||
+			 mApp->mEffectSystem->mAttachmentHolder->mAttachments.mSize > 2048));
 	if (!aHighDensity || (mProjectileAge & 3) == 0)
 	{
 		PlayImpactSound(theZombie);
@@ -1009,9 +1016,12 @@ void Projectile::DoImpact(Zombie* theZombie)
 			mApp->mEffectSystem->mReanimationHolder->mReanimations.mSize < mApp->mEffectSystem->mReanimationHolder->mReanimations.mMaxSize - 128)
 		{
 			Reanimation* aFireReanim = mApp->AddReanimation(mPosX + 38.0f, mPosY - 20.0f, mRenderOrder + 1, ReanimationType::REANIM_JALAPENO_FIRE);
-			aFireReanim->mAnimTime = 0.25f;
-			aFireReanim->mAnimRate = 24.0f;
-			aFireReanim->OverrideScale(0.7f, 0.4f);
+			if (aFireReanim)
+			{
+				aFireReanim->mAnimTime = 0.25f;
+				aFireReanim->mAnimRate = 24.0f;
+				aFireReanim->OverrideScale(0.7f, 0.4f);
+			}
 		}
 		break;
 	}
@@ -1353,7 +1363,10 @@ void Projectile::ConvertToFireball(int theGridX)
 
 	mProjectileType = ProjectileType::PROJECTILE_FIREBALL;
 	mHitTorchwoodGridX = theGridX;
-	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 256);
+	bool aHighDensity = (mBoard && mBoard->mProjectiles.mSize > 160) ||
+		(mApp && mApp->mEffectSystem &&
+			(mApp->mEffectSystem->mParticleHolder->mParticleSystems.mSize > 1024 ||
+			 mApp->mEffectSystem->mAttachmentHolder->mAttachments.mSize > 2048));
 	if (!aHighDensity)
 	{
 		mApp->PlayFoley(FoleyType::FOLEY_FIREPEA);
@@ -1368,6 +1381,8 @@ void Projectile::ConvertToFireball(int theGridX)
 	float aOffsetX = -25.0f;
 	float aOffsetY = -25.0f;
 	Reanimation* aFirePeaReanim = mApp->AddReanimation(0.0f, 0.0f, 0, ReanimationType::REANIM_FIRE_PEA);
+	if (!aFirePeaReanim)
+		return;
 	if (mMotionType == ProjectileMotion::MOTION_BACKWARDS)
 	{
 		aFirePeaReanim->OverrideScale(-1.0f, 1.0f);

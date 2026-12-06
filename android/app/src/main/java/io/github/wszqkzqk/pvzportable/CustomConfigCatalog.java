@@ -71,16 +71,31 @@ public final class CustomConfigCatalog {
     };
 
     public static final String[] GROWTH_TRIGGER_NAMES = {
-        "💀 本株击杀僵尸叠层（推荐默认）",
-        "☠️ 全场击杀·全队植物同步叠层",
-        "🔥 按攻击轮次叠层（每次开火成长）"
+        "💀 击杀僵尸叠层（本株击杀）",
+        "🎯 命中僵尸叠层（本株每次命中）",
+        "☠️ 全场击杀叠层（全队同步）",
+        "🔥 按攻击轮次叠层（每次开火）"
     };
 
     public static final String[] GROWTH_TRIGGER_UNIT_NAMES = {
         "继承全局触发方式",
-        "💀 本株击杀僵尸叠层",
-        "☠️ 全场击杀·全队同步叠层",
-        "🔥 按攻击轮次叠层"
+        "💀 击杀僵尸叠层（本株击杀）",
+        "🎯 命中僵尸叠层（本株每次命中）",
+        "☠️ 全场击杀叠层（全队同步）",
+        "🔥 按攻击轮次叠层（每次开火）"
+    };
+
+    public static final String[] GROWTH_FORMULA_NAMES = {
+        "📈 当前值复利乘倍（经典：当前值×倍率 + 固定加值）",
+        "📊 原基础值比例递增（线性：每层 +原基础值×N%）",
+        "🎯 指定参考值比例递增（自定义：每层 +参考值×N%）"
+    };
+
+    public static final String[] GROWTH_FORMULA_UNIT_NAMES = {
+        "继承全局叠层算法",
+        "📈 当前值复利乘倍（经典）",
+        "📊 原基础值比例递增（+原基础值×N%）",
+        "🎯 指定参考值比例递增（+参考值×N%）"
     };
 
     public static final class PlantInfo {
@@ -136,7 +151,8 @@ public final class CustomConfigCatalog {
         new PresetInfo(3, "💥 击杀叠伤·黄油核爆", "高伤", "每击杀 1 只僵尸伤害 ×1.5（最高 500x）+ 50% 暴击 4倍伤害 + 黄油定身。", 0xFFAB47BC),
         new PresetInfo(4, "🛡️ 自由地形·不死堡垒", "沙盒", "无视地形自由种植 + 无限阳光 + 无限小推车 + 去雾无墓碑 + 每秒回血300 + 阵亡自爆。", 0xFF26C6DA),
         new PresetInfo(5, "🎲 随机盲盒狂欢", "娱乐", "种下常规植物随机变身 + 1.25x 倍速 + 自动收集 + 9 卡槽。", 0xFF42A5F5),
-        new PresetInfo(6, "💀 巨人狂潮试炼场", "高压", "巨人狂潮出怪池 + 3x 密度 + 20 波 + 5000 初始阳光 + 10 槽 + 无限推车，专测极限火力！", 0xFFEF5350)
+        new PresetInfo(6, "💀 巨人狂潮试炼场", "高压", "巨人狂潮出怪池 + 3x 密度 + 20 波 + 5000 初始阳光 + 10 槽 + 无限推车，专测极限火力！", 0xFFEF5350),
+        new PresetInfo(7, "🎯 命中比例叠层·极速趣味", "新增", "命中僵尸即叠层 + 按原基础值每层+12%攻速/+15%伤害（平滑不爆炸）+ 0.25s 攻击间隔。", 0xFF26A69A)
     };
 
     // Matches SeedType 0..48 in src/ConstEnums.h
@@ -342,11 +358,30 @@ public final class CustomConfigCatalog {
                     c.put("plantFireRateMult", 4.0);
                     c.put("plantFireRateScalePerShot", 1.08);
                     c.put("plantMaxFireRateMult", 150.0);
-                    c.put("plantGrowthTriggerMode", 1);
+                    c.put("plantGrowthTriggerMode", 2);
                     c.put("plantGrowthCooldownSec", 0.0);
                     c.put("plantShotsPerStack", 1);
                     c.put("plantDamageMult", 3.0);
                     c.put("plantPierceCount", 3);
+                    break;
+                case 7: // 命中比例叠层·极速趣味
+                    c.put("enabled", true);
+                    c.put("gameplayMode", 0);
+                    c.put("initialSun", 800);
+                    c.put("autoCollectSun", true);
+                    c.put("cooldownMult", 0.5);
+                    c.put("seedSlotsOverride", 10);
+                    c.put("plantAttackIntervalSec", 0.25);
+                    c.put("plantFireRateMult", 1.0);
+                    c.put("plantDamageMult", 1.0);
+                    c.put("plantGrowthTriggerMode", 1);
+                    c.put("plantGrowthFormulaMode", 1);
+                    c.put("plantFireRateBasePctPerStack", 12.0);
+                    c.put("plantDamageBasePctPerStack", 15.0);
+                    c.put("plantMaxFireRateMult", 100.0);
+                    c.put("plantMaxDamageMult", 300.0);
+                    c.put("plantGrowthCooldownSec", 0.0);
+                    c.put("plantShotsPerStack", 1);
                     break;
                 default:
                     break;

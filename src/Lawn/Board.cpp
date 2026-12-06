@@ -26,6 +26,7 @@
 #include <format>
 #include <memory>
 #include <iterator>
+#include <vector>
 #include "ZenGarden.h"
 #include "BoardInclude.h"
 #include "LawnCommon.h"
@@ -6526,187 +6527,26 @@ static inline void AddUIRenderItem(RenderItem* theRenderList, int& theCurRenderI
 
 void Board::DrawGameObjects(Graphics* g)
 {
-	RenderItem aRenderList[MAX_RENDER_ITEMS];
+	// Heap-backed reusable render buffer sized for high-fire-rate projectile/particle storms.
+	// Critical scene & UI items (especially RENDER_ITEM_BACKDROP) are inserted FIRST so they
+	// can never be evicted even if thousands of projectiles exist simultaneously.
+	static thread_local std::vector<RenderItem> sRenderList;
+	if (static_cast<int>(sRenderList.size()) < MAX_RENDER_ITEMS)
+	{
+		sRenderList.resize(MAX_RENDER_ITEMS);
+	}
+	RenderItem* aRenderList = sRenderList.data();
 	int aRenderItemCount = 0;
 	auto NextRenderItem = [&]() -> RenderItem*
 	{
 		if (aRenderItemCount >= MAX_RENDER_ITEMS)
 		{
-			PVZP_ASSERT(false);
 			return nullptr;
 		}
 		return &aRenderList[aRenderItemCount++];
 	};
 
-	{
-		for (Plant* aPlant : mPlants)
-		{
-			if (aPlant->mDead)
-				continue;
-			if (aPlant->mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE)
-			{
-				AddGameObjectRenderItemPlant(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_PLANT, aPlant);
-
-				if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && aPlant->mPottedPlantIndex != -1)
-				{
-					if (RenderItem* aRenderItem = NextRenderItem())
-					{
-						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PLANT_OVERLAY;
-						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, 0, mY);
-						aRenderItem->mPlant = aPlant;
-					}
-				}
-
-				if ((aPlant->mSeedType == SeedType::SEED_MAGNETSHROOM || aPlant->mSeedType == SeedType::SEED_GOLD_MAGNET) && aPlant->DrawMagnetItemsOnTop())
-				{
-					if (RenderItem* aRenderItem = NextRenderItem())
-					{
-						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PLANT_MAGNET_ITEMS;
-						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_TOP, 0, -1);
-						aRenderItem->mPlant = aPlant;
-					}
-				}
-			}
-		}
-	}
-	{
-		for (Coin* aCoin : mCoins)
-		{
-			if (aCoin->mDead)
-				continue;
-			AddGameObjectRenderItemCoin(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_COIN, aCoin);
-		}
-	}
-	{
-		for (Zombie* aZombie : mZombies)
-		{
-			if (aZombie->mDead)
-				continue;
-			if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
-			{
-				AddBossRenderItem(aRenderList, aRenderItemCount, aZombie);
-			}
-			else
-			{
-				AddGameObjectRenderItemZombie(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_ZOMBIE, aZombie);
-
-				if (aZombie->HasShadow())
-				{
-					if (RenderItem* aRenderItem = NextRenderItem())
-					{
-						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ZOMBIE_SHADOW;
-						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_GROUND, aZombie->mRow, 3);
-						aRenderItem->mZombie = aZombie;
-					}
-				}
-
-				if (aZombie->mZombieType == ZombieType::ZOMBIE_BUNGEE)
-				{
-					if (RenderItem* aRenderItem = NextRenderItem())
-					{
-						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ZOMBIE_BUNGEE_TARGET;
-						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, aZombie->mRow, 1);
-						aRenderItem->mZombie = aZombie;
-					}
-				}
-			}
-		}
-	}
-	{
-		for (Projectile* aProjectile : mProjectiles)
-		{
-			if (aProjectile->mDead)
-				continue;
-			AddGameObjectRenderItemProjectile(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_PROJECTILE, aProjectile);
-
-			if (RenderItem* aRenderItem = NextRenderItem())
-			{
-				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PROJECTILE_SHADOW;
-				aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_GROUND, aProjectile->mRow, 3);
-				aRenderItem->mProjectile = aProjectile;
-			}
-		}
-	}
-	{
-		for (LawnMower* aLawnMower : mLawnMowers)
-		{
-			if (aLawnMower->mDead)
-				continue;
-			if (RenderItem* aRenderItem = NextRenderItem())
-			{
-				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_MOWER;
-				aRenderItem->mZPos = aLawnMower->mRenderOrder;
-				aRenderItem->mMower = aLawnMower;
-			}
-		}
-	}
-	{
-		for (PvzpParticleSystem* aParticle : mApp->mEffectSystem->mParticleHolder->mParticleSystems)
-		{
-			if (aParticle->mDead)
-				continue;
-			if (!aParticle->mIsAttachment)
-			{
-				if (RenderItem* aRenderItem = NextRenderItem())
-				{
-					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PARTICLE;
-					aRenderItem->mZPos = aParticle->mRenderOrder;
-					aRenderItem->mParticleSytem = aParticle;
-				}
-			}
-		}
-	}
-	{
-		for (Reanimation* aReanimation : mApp->mEffectSystem->mReanimationHolder->mReanimations)
-		{
-			if (aReanimation->mDead)
-				continue;
-			if (!aReanimation->mIsAttachment)
-			{
-				if (RenderItem* aRenderItem = NextRenderItem())
-				{
-					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_REANIMATION;
-					aRenderItem->mZPos = aReanimation->mRenderOrder;
-					aRenderItem->mReanimation = aReanimation;
-				}
-			}
-		}
-	}
-	{
-		for (GridItem* aGridItem : mGridItems)
-		{
-			if (aGridItem->mDead)
-				continue;
-			if (RenderItem* aRenderItem = NextRenderItem())
-			{
-				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_GRID_ITEM;
-				aRenderItem->mZPos = aGridItem->mRenderOrder;
-				aRenderItem->mGridItem = aGridItem;
-			}
-
-			if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && aGridItem->mGridItemType == GridItemType::GRIDITEM_STINKY)
-			{
-				if (RenderItem* aRenderItem = NextRenderItem())
-				{
-					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_GRID_ITEM_OVERLAY;
-					aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, 0, aGridItem->mPosY - 30.0f);
-					aRenderItem->mGridItem = aGridItem;
-				}
-			}
-		}
-	}
-	for (int i = 0; i < MAX_GRID_SIZE_Y; i++)
-	{
-		if (mIceTimer[i])
-		{
-			if (RenderItem* aRenderItem = NextRenderItem())
-			{
-				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ICE;
-				aRenderItem->mBoardGridY = i;
-				aRenderItem->mZPos = GetIceZPos(i);
-			}
-		}
-	}
+	// 1. Critical scene backdrop & UI items FIRST (never dropped -> eliminates map black screen)
 	{
 		int aZPos;
 		if (mTimeStopCounter > 0)
@@ -6754,6 +6594,183 @@ void Board::DrawGameObjects(Graphics* g)
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_STORM, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 3));
 	}
 	AddGameObjectRenderItemCursorPreview(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_CURSOR_PREVIEW, mCursorPreview.get());
+
+	// 2. Core gameplay entities: mowers, grid items, ice trails, plants, zombies, coins
+	{
+		for (LawnMower* aLawnMower : mLawnMowers)
+		{
+			if (aLawnMower->mDead)
+				continue;
+			if (RenderItem* aRenderItem = NextRenderItem())
+			{
+				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_MOWER;
+				aRenderItem->mZPos = aLawnMower->mRenderOrder;
+				aRenderItem->mMower = aLawnMower;
+			}
+		}
+	}
+	{
+		for (GridItem* aGridItem : mGridItems)
+		{
+			if (aGridItem->mDead)
+				continue;
+			if (RenderItem* aRenderItem = NextRenderItem())
+			{
+				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_GRID_ITEM;
+				aRenderItem->mZPos = aGridItem->mRenderOrder;
+				aRenderItem->mGridItem = aGridItem;
+			}
+
+			if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && aGridItem->mGridItemType == GridItemType::GRIDITEM_STINKY)
+			{
+				if (RenderItem* aRenderItem = NextRenderItem())
+				{
+					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_GRID_ITEM_OVERLAY;
+					aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, 0, aGridItem->mPosY - 30.0f);
+					aRenderItem->mGridItem = aGridItem;
+				}
+			}
+		}
+	}
+	for (int i = 0; i < MAX_GRID_SIZE_Y; i++)
+	{
+		if (mIceTimer[i])
+		{
+			if (RenderItem* aRenderItem = NextRenderItem())
+			{
+				aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ICE;
+				aRenderItem->mBoardGridY = i;
+				aRenderItem->mZPos = GetIceZPos(i);
+			}
+		}
+	}
+	{
+		for (Plant* aPlant : mPlants)
+		{
+			if (aPlant->mDead)
+				continue;
+			if (aPlant->mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE)
+			{
+				AddGameObjectRenderItemPlant(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_PLANT, aPlant);
+
+				if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN && aPlant->mPottedPlantIndex != -1)
+				{
+					if (RenderItem* aRenderItem = NextRenderItem())
+					{
+						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PLANT_OVERLAY;
+						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, 0, mY);
+						aRenderItem->mPlant = aPlant;
+					}
+				}
+
+				if ((aPlant->mSeedType == SeedType::SEED_MAGNETSHROOM || aPlant->mSeedType == SeedType::SEED_GOLD_MAGNET) && aPlant->DrawMagnetItemsOnTop())
+				{
+					if (RenderItem* aRenderItem = NextRenderItem())
+					{
+						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PLANT_MAGNET_ITEMS;
+						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_TOP, 0, -1);
+						aRenderItem->mPlant = aPlant;
+					}
+				}
+			}
+		}
+	}
+	{
+		for (Zombie* aZombie : mZombies)
+		{
+			if (aZombie->mDead)
+				continue;
+			if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+			{
+				AddBossRenderItem(aRenderList, aRenderItemCount, aZombie);
+			}
+			else
+			{
+				AddGameObjectRenderItemZombie(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_ZOMBIE, aZombie);
+
+				if (aZombie->HasShadow())
+				{
+					if (RenderItem* aRenderItem = NextRenderItem())
+					{
+						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ZOMBIE_SHADOW;
+						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_GROUND, aZombie->mRow, 3);
+						aRenderItem->mZombie = aZombie;
+					}
+				}
+
+				if (aZombie->mZombieType == ZombieType::ZOMBIE_BUNGEE)
+				{
+					if (RenderItem* aRenderItem = NextRenderItem())
+					{
+						aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_ZOMBIE_BUNGEE_TARGET;
+						aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, aZombie->mRow, 1);
+						aRenderItem->mZombie = aZombie;
+					}
+				}
+			}
+		}
+	}
+	{
+		for (Coin* aCoin : mCoins)
+		{
+			if (aCoin->mDead)
+				continue;
+			AddGameObjectRenderItemCoin(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_COIN, aCoin);
+		}
+	}
+
+	// 3. High-volume transient entities LAST: projectiles, particles, standalone reanimations
+	{
+		bool aDrawProjShadows = (mProjectiles.mSize <= 600);
+		for (Projectile* aProjectile : mProjectiles)
+		{
+			if (aProjectile->mDead)
+				continue;
+			AddGameObjectRenderItemProjectile(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_PROJECTILE, aProjectile);
+
+			if (aDrawProjShadows)
+			{
+				if (RenderItem* aRenderItem = NextRenderItem())
+				{
+					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PROJECTILE_SHADOW;
+					aRenderItem->mZPos = MakeRenderOrder(RenderLayer::RENDER_LAYER_GROUND, aProjectile->mRow, 3);
+					aRenderItem->mProjectile = aProjectile;
+				}
+			}
+		}
+	}
+	{
+		for (PvzpParticleSystem* aParticle : mApp->mEffectSystem->mParticleHolder->mParticleSystems)
+		{
+			if (aParticle->mDead)
+				continue;
+			if (!aParticle->mIsAttachment)
+			{
+				if (RenderItem* aRenderItem = NextRenderItem())
+				{
+					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_PARTICLE;
+					aRenderItem->mZPos = aParticle->mRenderOrder;
+					aRenderItem->mParticleSytem = aParticle;
+				}
+			}
+		}
+	}
+	{
+		for (Reanimation* aReanimation : mApp->mEffectSystem->mReanimationHolder->mReanimations)
+		{
+			if (aReanimation->mDead)
+				continue;
+			if (!aReanimation->mIsAttachment)
+			{
+				if (RenderItem* aRenderItem = NextRenderItem())
+				{
+					aRenderItem->mRenderObjectType = RenderObjectType::RENDER_ITEM_REANIMATION;
+					aRenderItem->mZPos = aReanimation->mRenderOrder;
+					aRenderItem->mReanimation = aReanimation;
+				}
+			}
+		}
+	}
 
 	std::sort(aRenderList, aRenderList + aRenderItemCount, RenderItemSortFunc);
 

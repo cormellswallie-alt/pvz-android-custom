@@ -200,10 +200,14 @@ private:
 bool HasPlantOverride(const PlantStatOverride& p)
 {
 	return p.cost != -1 || p.refreshTime != -1 || p.maxHealth != -1 ||
-		p.damageMult >= 0.0f || p.fireRateMult >= 0.0f ||
+		p.damageMult >= 0.0f || p.fireRateMult >= 0.0f || p.attackIntervalSec >= 0.0f ||
 		p.fireRateScalePerShot >= 0.0f || p.fireRateAddPerShot >= 0.0f || p.maxFireRateMult >= 0.0f ||
 		p.damageScalePerShot >= 0.0f || p.damageAddPerShot >= 0.0f || p.maxDamageMult >= 0.0f ||
-		p.growthTriggerMode >= 0 || p.growthCooldownSec >= 0.0f || p.shotsPerStack > 0 ||
+		p.growthTriggerMode >= 0 || p.growthFormulaMode >= 0 ||
+		p.fireRateBasePctPerStack >= 0.0f || p.damageBasePctPerStack >= 0.0f ||
+		p.fireRateRefValue >= 0.0f || p.fireRateRefPctPerStack >= 0.0f ||
+		p.damageRefValue >= 0.0f || p.damageRefPctPerStack >= 0.0f ||
+		p.growthCooldownSec >= 0.0f || p.shotsPerStack > 0 ||
 		p.critChancePct >= 0 || p.critDamageMult >= 0.0f ||
 		p.multishotCount > 0 || p.pierceCount >= 0 ||
 		p.splashRadius >= 0 || p.splashDamagePct >= 0 ||
@@ -235,6 +239,9 @@ void ClampConfig(CustomGameplayConfig& c)
 	c.plantHpMult = std::clamp(c.plantHpMult, 0.1f, 100.0f);
 	c.plantDamageMult = std::clamp(c.plantDamageMult, 0.1f, 100.0f);
 	c.plantFireRateMult = std::clamp(c.plantFireRateMult, 0.1f, 100.0f);
+	c.plantAttackIntervalSec = (c.plantAttackIntervalSec > 0.0001f)
+		? std::clamp(c.plantAttackIntervalSec, 0.01f, 5.0f)
+		: 0.0f;
 
 	c.plantFireRateScalePerShot = std::clamp(c.plantFireRateScalePerShot, 1.0f, 5.0f);
 	c.plantFireRateAddPerShot = std::clamp(c.plantFireRateAddPerShot, 0.0f, 50.0f);
@@ -242,7 +249,14 @@ void ClampConfig(CustomGameplayConfig& c)
 	c.plantDamageScalePerShot = std::clamp(c.plantDamageScalePerShot, 1.0f, 5.0f);
 	c.plantDamageAddPerShot = std::clamp(c.plantDamageAddPerShot, 0.0f, 500.0f);
 	c.plantMaxDamageMult = std::clamp(c.plantMaxDamageMult, 1.0f, 1000.0f);
-	c.plantGrowthTriggerMode = std::clamp(c.plantGrowthTriggerMode, 0, 2);
+	c.plantGrowthTriggerMode = std::clamp(c.plantGrowthTriggerMode, 0, 3);
+	c.plantGrowthFormulaMode = std::clamp(c.plantGrowthFormulaMode, 0, 2);
+	c.plantFireRateBasePctPerStack = std::clamp(c.plantFireRateBasePctPerStack, 0.0f, 1000.0f);
+	c.plantDamageBasePctPerStack = std::clamp(c.plantDamageBasePctPerStack, 0.0f, 1000.0f);
+	c.plantFireRateRefValue = std::clamp(c.plantFireRateRefValue, 0.01f, 10000.0f);
+	c.plantFireRateRefPctPerStack = std::clamp(c.plantFireRateRefPctPerStack, 0.0f, 1000.0f);
+	c.plantDamageRefValue = std::clamp(c.plantDamageRefValue, 0.01f, 10000.0f);
+	c.plantDamageRefPctPerStack = std::clamp(c.plantDamageRefPctPerStack, 0.0f, 1000.0f);
 	c.plantGrowthCooldownSec = std::clamp(c.plantGrowthCooldownSec, 0.0f, 30.0f);
 	c.plantShotsPerStack = std::clamp(c.plantShotsPerStack, 1, 100);
 	c.plantCritChancePct = std::clamp(c.plantCritChancePct, 0, 100);
@@ -266,6 +280,8 @@ void ClampConfig(CustomGameplayConfig& c)
 		if (p.maxHealth >= 0) p.maxHealth = std::clamp(p.maxHealth, 10, 999999);
 		if (p.damageMult >= 0.0f) p.damageMult = std::clamp(p.damageMult, 0.1f, 100.0f);
 		if (p.fireRateMult >= 0.0f) p.fireRateMult = std::clamp(p.fireRateMult, 0.1f, 100.0f);
+		if (p.attackIntervalSec >= 0.0f)
+			p.attackIntervalSec = (p.attackIntervalSec > 0.0001f) ? std::clamp(p.attackIntervalSec, 0.01f, 5.0f) : 0.0f;
 
 		if (p.fireRateScalePerShot >= 0.0f) p.fireRateScalePerShot = std::clamp(p.fireRateScalePerShot, 1.0f, 5.0f);
 		if (p.fireRateAddPerShot >= 0.0f) p.fireRateAddPerShot = std::clamp(p.fireRateAddPerShot, 0.0f, 50.0f);
@@ -273,7 +289,14 @@ void ClampConfig(CustomGameplayConfig& c)
 		if (p.damageScalePerShot >= 0.0f) p.damageScalePerShot = std::clamp(p.damageScalePerShot, 1.0f, 5.0f);
 		if (p.damageAddPerShot >= 0.0f) p.damageAddPerShot = std::clamp(p.damageAddPerShot, 0.0f, 500.0f);
 		if (p.maxDamageMult >= 0.0f) p.maxDamageMult = std::clamp(p.maxDamageMult, 1.0f, 1000.0f);
-		if (p.growthTriggerMode >= 0) p.growthTriggerMode = std::clamp(p.growthTriggerMode, 0, 2);
+		if (p.growthTriggerMode >= 0) p.growthTriggerMode = std::clamp(p.growthTriggerMode, 0, 3);
+		if (p.growthFormulaMode >= 0) p.growthFormulaMode = std::clamp(p.growthFormulaMode, 0, 2);
+		if (p.fireRateBasePctPerStack >= 0.0f) p.fireRateBasePctPerStack = std::clamp(p.fireRateBasePctPerStack, 0.0f, 1000.0f);
+		if (p.damageBasePctPerStack >= 0.0f) p.damageBasePctPerStack = std::clamp(p.damageBasePctPerStack, 0.0f, 1000.0f);
+		if (p.fireRateRefValue >= 0.0f) p.fireRateRefValue = std::clamp(p.fireRateRefValue, 0.01f, 10000.0f);
+		if (p.fireRateRefPctPerStack >= 0.0f) p.fireRateRefPctPerStack = std::clamp(p.fireRateRefPctPerStack, 0.0f, 1000.0f);
+		if (p.damageRefValue >= 0.0f) p.damageRefValue = std::clamp(p.damageRefValue, 0.01f, 10000.0f);
+		if (p.damageRefPctPerStack >= 0.0f) p.damageRefPctPerStack = std::clamp(p.damageRefPctPerStack, 0.0f, 1000.0f);
 		if (p.growthCooldownSec >= 0.0f) p.growthCooldownSec = std::clamp(p.growthCooldownSec, 0.0f, 30.0f);
 		if (p.shotsPerStack > 0) p.shotsPerStack = std::clamp(p.shotsPerStack, 1, 100);
 
@@ -312,6 +335,7 @@ bool ParsePlantOverrideObj(MiniJsonParser& p, PlantStatOverride& out)
 		else if (k == "maxHealth" && p.ParseNumber(num)) out.maxHealth = static_cast<int32_t>(std::lround(num));
 		else if (k == "damageMult" && p.ParseNumber(num)) out.damageMult = static_cast<float>(num);
 		else if (k == "fireRateMult" && p.ParseNumber(num)) out.fireRateMult = static_cast<float>(num);
+		else if (k == "attackIntervalSec" && p.ParseNumber(num)) out.attackIntervalSec = static_cast<float>(num);
 		else if (k == "fireRateScalePerShot" && p.ParseNumber(num)) out.fireRateScalePerShot = static_cast<float>(num);
 		else if (k == "fireRateAddPerShot" && p.ParseNumber(num)) out.fireRateAddPerShot = static_cast<float>(num);
 		else if (k == "maxFireRateMult" && p.ParseNumber(num)) out.maxFireRateMult = static_cast<float>(num);
@@ -319,6 +343,13 @@ bool ParsePlantOverrideObj(MiniJsonParser& p, PlantStatOverride& out)
 		else if (k == "damageAddPerShot" && p.ParseNumber(num)) out.damageAddPerShot = static_cast<float>(num);
 		else if (k == "maxDamageMult" && p.ParseNumber(num)) out.maxDamageMult = static_cast<float>(num);
 		else if (k == "growthTriggerMode" && p.ParseNumber(num)) out.growthTriggerMode = static_cast<int32_t>(std::lround(num));
+		else if (k == "growthFormulaMode" && p.ParseNumber(num)) out.growthFormulaMode = static_cast<int32_t>(std::lround(num));
+		else if (k == "fireRateBasePctPerStack" && p.ParseNumber(num)) out.fireRateBasePctPerStack = static_cast<float>(num);
+		else if (k == "damageBasePctPerStack" && p.ParseNumber(num)) out.damageBasePctPerStack = static_cast<float>(num);
+		else if (k == "fireRateRefValue" && p.ParseNumber(num)) out.fireRateRefValue = static_cast<float>(num);
+		else if (k == "fireRateRefPctPerStack" && p.ParseNumber(num)) out.fireRateRefPctPerStack = static_cast<float>(num);
+		else if (k == "damageRefValue" && p.ParseNumber(num)) out.damageRefValue = static_cast<float>(num);
+		else if (k == "damageRefPctPerStack" && p.ParseNumber(num)) out.damageRefPctPerStack = static_cast<float>(num);
 		else if (k == "growthCooldownSec" && p.ParseNumber(num)) out.growthCooldownSec = static_cast<float>(num);
 		else if (k == "shotsPerStack" && p.ParseNumber(num)) out.shotsPerStack = static_cast<int32_t>(std::lround(num));
 		else if (k == "critChancePct" && p.ParseNumber(num)) out.critChancePct = static_cast<int32_t>(std::lround(num));
@@ -430,6 +461,7 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		else if (key == "plantHpMult" && p.ParseNumber(dVal)) parsed.plantHpMult = static_cast<float>(dVal);
 		else if (key == "plantDamageMult" && p.ParseNumber(dVal)) parsed.plantDamageMult = static_cast<float>(dVal);
 		else if (key == "plantFireRateMult" && p.ParseNumber(dVal)) parsed.plantFireRateMult = static_cast<float>(dVal);
+		else if (key == "plantAttackIntervalSec" && p.ParseNumber(dVal)) parsed.plantAttackIntervalSec = static_cast<float>(dVal);
 
 		else if (key == "plantFireRateScalePerShot" && p.ParseNumber(dVal)) parsed.plantFireRateScalePerShot = static_cast<float>(dVal);
 		else if (key == "plantFireRateAddPerShot" && p.ParseNumber(dVal)) parsed.plantFireRateAddPerShot = static_cast<float>(dVal);
@@ -438,6 +470,13 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		else if (key == "plantDamageAddPerShot" && p.ParseNumber(dVal)) parsed.plantDamageAddPerShot = static_cast<float>(dVal);
 		else if (key == "plantMaxDamageMult" && p.ParseNumber(dVal)) parsed.plantMaxDamageMult = static_cast<float>(dVal);
 		else if (key == "plantGrowthTriggerMode" && p.ParseNumber(dVal)) parsed.plantGrowthTriggerMode = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantGrowthFormulaMode" && p.ParseNumber(dVal)) parsed.plantGrowthFormulaMode = static_cast<int32_t>(std::lround(dVal));
+		else if (key == "plantFireRateBasePctPerStack" && p.ParseNumber(dVal)) parsed.plantFireRateBasePctPerStack = static_cast<float>(dVal);
+		else if (key == "plantDamageBasePctPerStack" && p.ParseNumber(dVal)) parsed.plantDamageBasePctPerStack = static_cast<float>(dVal);
+		else if (key == "plantFireRateRefValue" && p.ParseNumber(dVal)) parsed.plantFireRateRefValue = static_cast<float>(dVal);
+		else if (key == "plantFireRateRefPctPerStack" && p.ParseNumber(dVal)) parsed.plantFireRateRefPctPerStack = static_cast<float>(dVal);
+		else if (key == "plantDamageRefValue" && p.ParseNumber(dVal)) parsed.plantDamageRefValue = static_cast<float>(dVal);
+		else if (key == "plantDamageRefPctPerStack" && p.ParseNumber(dVal)) parsed.plantDamageRefPctPerStack = static_cast<float>(dVal);
 		else if (key == "plantGrowthCooldownSec" && p.ParseNumber(dVal)) parsed.plantGrowthCooldownSec = static_cast<float>(dVal);
 		else if (key == "plantShotsPerStack" && p.ParseNumber(dVal)) parsed.plantShotsPerStack = static_cast<int32_t>(std::lround(dVal));
 		else if (key == "plantCritChancePct" && p.ParseNumber(dVal)) parsed.plantCritChancePct = static_cast<int32_t>(std::lround(dVal));
@@ -554,6 +593,7 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"plantHpMult\": " << c.plantHpMult << ",\n";
 	os << "  \"plantDamageMult\": " << c.plantDamageMult << ",\n";
 	os << "  \"plantFireRateMult\": " << c.plantFireRateMult << ",\n";
+	os << "  \"plantAttackIntervalSec\": " << c.plantAttackIntervalSec << ",\n";
 
 	os << "  \"plantFireRateScalePerShot\": " << c.plantFireRateScalePerShot << ",\n";
 	os << "  \"plantFireRateAddPerShot\": " << c.plantFireRateAddPerShot << ",\n";
@@ -562,6 +602,13 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"plantDamageAddPerShot\": " << c.plantDamageAddPerShot << ",\n";
 	os << "  \"plantMaxDamageMult\": " << c.plantMaxDamageMult << ",\n";
 	os << "  \"plantGrowthTriggerMode\": " << c.plantGrowthTriggerMode << ",\n";
+	os << "  \"plantGrowthFormulaMode\": " << c.plantGrowthFormulaMode << ",\n";
+	os << "  \"plantFireRateBasePctPerStack\": " << c.plantFireRateBasePctPerStack << ",\n";
+	os << "  \"plantDamageBasePctPerStack\": " << c.plantDamageBasePctPerStack << ",\n";
+	os << "  \"plantFireRateRefValue\": " << c.plantFireRateRefValue << ",\n";
+	os << "  \"plantFireRateRefPctPerStack\": " << c.plantFireRateRefPctPerStack << ",\n";
+	os << "  \"plantDamageRefValue\": " << c.plantDamageRefValue << ",\n";
+	os << "  \"plantDamageRefPctPerStack\": " << c.plantDamageRefPctPerStack << ",\n";
 	os << "  \"plantGrowthCooldownSec\": " << c.plantGrowthCooldownSec << ",\n";
 	os << "  \"plantShotsPerStack\": " << c.plantShotsPerStack << ",\n";
 	os << "  \"plantCritChancePct\": " << c.plantCritChancePct << ",\n";
@@ -593,6 +640,7 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 		   << ", \"maxHealth\": " << p.maxHealth
 		   << ", \"damageMult\": " << p.damageMult
 		   << ", \"fireRateMult\": " << p.fireRateMult
+		   << ", \"attackIntervalSec\": " << p.attackIntervalSec
 		   << ", \"fireRateScalePerShot\": " << p.fireRateScalePerShot
 		   << ", \"fireRateAddPerShot\": " << p.fireRateAddPerShot
 		   << ", \"maxFireRateMult\": " << p.maxFireRateMult
@@ -600,6 +648,13 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 		   << ", \"damageAddPerShot\": " << p.damageAddPerShot
 		   << ", \"maxDamageMult\": " << p.maxDamageMult
 		   << ", \"growthTriggerMode\": " << p.growthTriggerMode
+		   << ", \"growthFormulaMode\": " << p.growthFormulaMode
+		   << ", \"fireRateBasePctPerStack\": " << p.fireRateBasePctPerStack
+		   << ", \"damageBasePctPerStack\": " << p.damageBasePctPerStack
+		   << ", \"fireRateRefValue\": " << p.fireRateRefValue
+		   << ", \"fireRateRefPctPerStack\": " << p.fireRateRefPctPerStack
+		   << ", \"damageRefValue\": " << p.damageRefValue
+		   << ", \"damageRefPctPerStack\": " << p.damageRefPctPerStack
 		   << ", \"growthCooldownSec\": " << p.growthCooldownSec
 		   << ", \"shotsPerStack\": " << p.shotsPerStack
 		   << ", \"critChancePct\": " << p.critChancePct
@@ -636,26 +691,55 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	return os.str();
 }
 
-double ComputeDynamicMultiplier(double baseMult, double scalePerShot, double addPerShot, double maxMult, int32_t stackCount)
+double ComputeDynamicMultiplier(
+	int32_t formulaMode,
+	double baseMult,
+	double scalePerShot,
+	double addPerShot,
+	double basePctPerStack,
+	double refValue,
+	double refPctPerStack,
+	double maxMult,
+	int32_t stackCount)
 {
 	double safeBase = std::max(0.1, baseMult);
 	double safeMax = std::max(safeBase, maxMult);
 	if (stackCount <= 0)
 		return safeBase;
 
-	// Predictable independent multiplicative + linear stacking (no cross-explosion):
-	// effective = base * (scale ^ stacks) + add * stacks
-	double multPart = safeBase;
-	if (scalePerShot > 1.0001)
+	switch (static_cast<PlantGrowthFormulaMode>(std::clamp(formulaMode, 0, 2)))
 	{
-		double logTarget = std::log(std::max(safeMax + 10.0, 2.0) / std::max(safeBase, 0.01));
-		double maxSteps = logTarget / std::log(scalePerShot);
-		if (static_cast<double>(stackCount) > maxSteps + 2.0)
-			return safeMax;
-		multPart = safeBase * std::pow(scalePerShot, static_cast<double>(stackCount));
+	case PlantGrowthFormulaMode::ADD_BASE_RATIO:
+	{
+		// Algorithm 1: Add a fixed proportion of the ORIGINAL base value per stack (linear, no runaway compounding)
+		double step = safeBase * (std::max(0.0, basePctPerStack) / 100.0);
+		double result = safeBase + step * static_cast<double>(stackCount);
+		return std::clamp(result, 0.1, safeMax);
 	}
-	double addPart = (addPerShot > 0.0) ? (addPerShot * static_cast<double>(stackCount)) : 0.0;
-	return std::clamp(multPart + addPart, 0.1, safeMax);
+	case PlantGrowthFormulaMode::ADD_REF_VALUE_RATIO:
+	{
+		// Algorithm 2: Add a fixed proportion of a user-chosen reference value per stack
+		double step = std::max(0.0, refValue) * (std::max(0.0, refPctPerStack) / 100.0);
+		double result = safeBase + step * static_cast<double>(stackCount);
+		return std::clamp(result, 0.1, safeMax);
+	}
+	case PlantGrowthFormulaMode::COMPOUND_CURRENT:
+	default:
+	{
+		// Algorithm 0 (Classic): effective = base * (scale ^ stacks) + add * stacks
+		double multPart = safeBase;
+		if (scalePerShot > 1.0001)
+		{
+			double logTarget = std::log(std::max(safeMax + 10.0, 2.0) / std::max(safeBase, 0.01));
+			double maxSteps = logTarget / std::log(scalePerShot);
+			if (static_cast<double>(stackCount) > maxSteps + 2.0)
+				return safeMax;
+			multPart = safeBase * std::pow(scalePerShot, static_cast<double>(stackCount));
+		}
+		double addPart = (addPerShot > 0.0) ? (addPerShot * static_cast<double>(stackCount)) : 0.0;
+		return std::clamp(multPart + addPart, 0.1, safeMax);
+	}
+	}
 }
 
 } // namespace
@@ -1057,6 +1141,7 @@ EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
 		return s;
 
 	s.baseFireRateMult = gActiveConfig.plantFireRateMult;
+	s.attackIntervalSec = gActiveConfig.plantAttackIntervalSec;
 	s.fireRateScalePerShot = gActiveConfig.plantFireRateScalePerShot;
 	s.fireRateAddPerShot = gActiveConfig.plantFireRateAddPerShot;
 	s.maxFireRateMult = gActiveConfig.plantMaxFireRateMult;
@@ -1065,7 +1150,14 @@ EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
 	s.damageScalePerShot = gActiveConfig.plantDamageScalePerShot;
 	s.damageAddPerShot = gActiveConfig.plantDamageAddPerShot;
 	s.maxDamageMult = gActiveConfig.plantMaxDamageMult;
-	s.growthTriggerMode = std::clamp(gActiveConfig.plantGrowthTriggerMode, 0, 2);
+	s.growthTriggerMode = std::clamp(gActiveConfig.plantGrowthTriggerMode, 0, 3);
+	s.growthFormulaMode = std::clamp(gActiveConfig.plantGrowthFormulaMode, 0, 2);
+	s.fireRateBasePctPerStack = gActiveConfig.plantFireRateBasePctPerStack;
+	s.damageBasePctPerStack = gActiveConfig.plantDamageBasePctPerStack;
+	s.fireRateRefValue = gActiveConfig.plantFireRateRefValue;
+	s.fireRateRefPctPerStack = gActiveConfig.plantFireRateRefPctPerStack;
+	s.damageRefValue = gActiveConfig.plantDamageRefValue;
+	s.damageRefPctPerStack = gActiveConfig.plantDamageRefPctPerStack;
 	s.growthCooldownTicks = std::max(0, static_cast<int32_t>(std::lround(gActiveConfig.plantGrowthCooldownSec * 100.0f)));
 	s.shotsPerStack = std::clamp(gActiveConfig.plantShotsPerStack, 1, 100);
 
@@ -1084,6 +1176,7 @@ EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
 	{
 		const auto& ov = gActiveConfig.plants[idx];
 		if (ov.fireRateMult > 0.0f) s.baseFireRateMult = ov.fireRateMult;
+		if (ov.attackIntervalSec >= 0.0f) s.attackIntervalSec = ov.attackIntervalSec;
 		if (ov.fireRateScalePerShot >= 1.0f) s.fireRateScalePerShot = ov.fireRateScalePerShot;
 		if (ov.fireRateAddPerShot >= 0.0f) s.fireRateAddPerShot = ov.fireRateAddPerShot;
 		if (ov.maxFireRateMult >= 1.0f) s.maxFireRateMult = ov.maxFireRateMult;
@@ -1092,7 +1185,14 @@ EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
 		if (ov.damageScalePerShot >= 1.0f) s.damageScalePerShot = ov.damageScalePerShot;
 		if (ov.damageAddPerShot >= 0.0f) s.damageAddPerShot = ov.damageAddPerShot;
 		if (ov.maxDamageMult >= 1.0f) s.maxDamageMult = ov.maxDamageMult;
-		if (ov.growthTriggerMode >= 0) s.growthTriggerMode = std::clamp(ov.growthTriggerMode, 0, 2);
+		if (ov.growthTriggerMode >= 0) s.growthTriggerMode = std::clamp(ov.growthTriggerMode, 0, 3);
+		if (ov.growthFormulaMode >= 0) s.growthFormulaMode = std::clamp(ov.growthFormulaMode, 0, 2);
+		if (ov.fireRateBasePctPerStack >= 0.0f) s.fireRateBasePctPerStack = ov.fireRateBasePctPerStack;
+		if (ov.damageBasePctPerStack >= 0.0f) s.damageBasePctPerStack = ov.damageBasePctPerStack;
+		if (ov.fireRateRefValue >= 0.01f) s.fireRateRefValue = ov.fireRateRefValue;
+		if (ov.fireRateRefPctPerStack >= 0.0f) s.fireRateRefPctPerStack = ov.fireRateRefPctPerStack;
+		if (ov.damageRefValue >= 0.01f) s.damageRefValue = ov.damageRefValue;
+		if (ov.damageRefPctPerStack >= 0.0f) s.damageRefPctPerStack = ov.damageRefPctPerStack;
 		if (ov.growthCooldownSec >= 0.0f) s.growthCooldownTicks = std::max(0, static_cast<int32_t>(std::lround(ov.growthCooldownSec * 100.0f)));
 		if (ov.shotsPerStack > 0) s.shotsPerStack = std::clamp(ov.shotsPerStack, 1, 100);
 
@@ -1115,18 +1215,58 @@ EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType)
 	return s;
 }
 
+bool HasEffectivePlantGrowth(const EffectivePlantAdvancedStats& s)
+{
+	switch (static_cast<PlantGrowthFormulaMode>(std::clamp(s.growthFormulaMode, 0, 2)))
+	{
+	case PlantGrowthFormulaMode::ADD_BASE_RATIO:
+		return s.fireRateBasePctPerStack > 0.0001f || s.damageBasePctPerStack > 0.0001f;
+	case PlantGrowthFormulaMode::ADD_REF_VALUE_RATIO:
+		return (s.fireRateRefValue > 0.0001f && s.fireRateRefPctPerStack > 0.0001f) ||
+			(s.damageRefValue > 0.0001f && s.damageRefPctPerStack > 0.0001f);
+	case PlantGrowthFormulaMode::COMPOUND_CURRENT:
+	default:
+		return s.fireRateScalePerShot > 1.0001f || s.fireRateAddPerShot > 0.0001f ||
+			s.damageScalePerShot > 1.0001f || s.damageAddPerShot > 0.0001f;
+	}
+}
+
 float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount)
 {
 	if (!gActiveConfig.enabled)
 		return 1.0f;
 	EffectivePlantAdvancedStats s = GetEffectivePlantAdvancedStats(seedType);
 	double val = ComputeDynamicMultiplier(
+		s.growthFormulaMode,
 		s.baseFireRateMult,
 		s.fireRateScalePerShot,
 		s.fireRateAddPerShot,
+		s.fireRateBasePctPerStack,
+		s.fireRateRefValue,
+		s.fireRateRefPctPerStack,
 		s.maxFireRateMult,
 		shotCount);
 	return static_cast<float>(std::clamp(val, 0.1, 500.0));
+}
+
+float GetEffectivePlantAttackIntervalTicks(SeedType seedType, int32_t vanillaLaunchRate, int32_t shotCount, bool* outIsCustomInterval)
+{
+	if (outIsCustomInterval) *outIsCustomInterval = false;
+	if (!gActiveConfig.enabled)
+		return static_cast<float>(std::max(1, vanillaLaunchRate));
+
+	EffectivePlantAdvancedStats s = GetEffectivePlantAdvancedStats(seedType);
+	if (s.attackIntervalSec >= 0.0099f)
+	{
+		if (outIsCustomInterval) *outIsCustomInterval = true;
+		float baseTicks = std::clamp(s.attackIntervalSec, 0.01f, 5.0f) * 100.0f;
+		float curRate = GetEffectivePlantFireRateMultiplier(seedType, shotCount);
+		float growthRatio = std::max(1.0f, curRate / std::max(0.1f, s.baseFireRateMult));
+		return std::max(0.16f, baseTicks / growthRatio);
+	}
+
+	float rateMult = GetEffectivePlantFireRateMultiplier(seedType, shotCount);
+	return static_cast<float>(std::max(1, vanillaLaunchRate)) / std::max(0.1f, rateMult);
 }
 
 float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit)
@@ -1136,9 +1276,13 @@ float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bo
 		return 1.0f;
 	EffectivePlantAdvancedStats s = GetEffectivePlantAdvancedStats(seedType);
 	double val = ComputeDynamicMultiplier(
+		s.growthFormulaMode,
 		s.baseDamageMult,
 		s.damageScalePerShot,
 		s.damageAddPerShot,
+		s.damageBasePctPerStack,
+		s.damageRefValue,
+		s.damageRefPctPerStack,
 		s.maxDamageMult,
 		shotCount);
 	if (rollCrit && s.critChancePct > 0)

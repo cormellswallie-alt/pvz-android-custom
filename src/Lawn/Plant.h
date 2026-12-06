@@ -232,6 +232,7 @@ public:
 	bool                    HasHighSpeedTarget();
 	void                    RecordCustomAttackVolley(float theVolleyFraction = 1.0f);
 	void                    RecordCustomKill(bool theIsGlobalKill);
+	void                    RecordCustomHit();
 
 	void                    PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType);
 	void                    Update();

@@ -81,6 +81,7 @@ public final class CustomConfigBridge {
             obj.put("plantHpMult", 1.0);
             obj.put("plantDamageMult", 1.0);
             obj.put("plantFireRateMult", 1.0);
+            obj.put("plantAttackIntervalSec", 0.0);
 
             // Global plant advanced mechanics
             obj.put("plantFireRateScalePerShot", 1.0);
@@ -90,6 +91,13 @@ public final class CustomConfigBridge {
             obj.put("plantDamageAddPerShot", 0.0);
             obj.put("plantMaxDamageMult", 500.0);
             obj.put("plantGrowthTriggerMode", 0);
+            obj.put("plantGrowthFormulaMode", 0);
+            obj.put("plantFireRateBasePctPerStack", 0.0);
+            obj.put("plantDamageBasePctPerStack", 0.0);
+            obj.put("plantFireRateRefValue", 1.0);
+            obj.put("plantFireRateRefPctPerStack", 0.0);
+            obj.put("plantDamageRefValue", 1.0);
+            obj.put("plantDamageRefPctPerStack", 0.0);
             obj.put("plantGrowthCooldownSec", 0.0);
             obj.put("plantShotsPerStack", 1);
             obj.put("plantCritChancePct", 0);

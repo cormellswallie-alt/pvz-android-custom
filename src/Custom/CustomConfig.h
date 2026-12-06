@@ -45,8 +45,16 @@ enum class PlantBonusEffect : int32_t
 enum class PlantGrowthTriggerMode : int32_t
 {
 	ON_KILL = 0,         // 本株植物击杀僵尸叠层（默认推荐）
-	ON_GLOBAL_KILL = 1,  // 全场击杀，全阵存活植物同步叠层
-	ON_ATTACK = 2        // 按攻击轮次叠层（每次开火成长）
+	ON_HIT = 1,          // 本株植物命中僵尸叠层（每次命中成长）
+	ON_GLOBAL_KILL = 2,  // 全场击杀，全阵存活植物同步叠层
+	ON_ATTACK = 3        // 按攻击轮次叠层（每次开火成长）
+};
+
+enum class PlantGrowthFormulaMode : int32_t
+{
+	COMPOUND_CURRENT = 0,    // 按当前值复利乘倍 + 可选固定加值（原版算法）
+	ADD_BASE_RATIO = 1,      // 每次增加原基础值的指定比例（线性平滑，非当前值比例）
+	ADD_REF_VALUE_RATIO = 2  // 每次增加某个指定参考值的比例
 };
 
 struct PlantStatOverride
@@ -56,17 +64,25 @@ struct PlantStatOverride
 	int32_t maxHealth = -1;             // -1 = 未单独覆盖，>0 = 指定生命值
 	float damageMult = -1.0f;           // <0 = 继承全局，>0 = 单体基础伤害倍率
 	float fireRateMult = -1.0f;         // <0 = 继承全局，>0 = 单体基础攻速倍率
+	float attackIntervalSec = -1.0f;    // <0 = 继承全局，0 = 原版间隔，0.01..5.0 = 固定攻击间隔(秒)
 
 	// Advanced dynamic scaling & combat overrides (<0 or <=0 = inherit global)
-	float fireRateScalePerShot = -1.0f; // <0 = 继承全局，1.0..5.0 = 每发射一次攻速乘倍
-	float fireRateAddPerShot = -1.0f;   // <0 = 继承全局，0.0..50.0 = 每发射一次攻速增加
-	float maxFireRateMult = -1.0f;      // <0 = 继承全局，1.0..500.0 = 动态攻速上限
-	float damageScalePerShot = -1.0f;   // <0 = 继承全局，1.0..5.0 = 每层伤害乘倍
-	float damageAddPerShot = -1.0f;     // <0 = 继承全局，0.0..500.0 = 每层伤害增加
-	float maxDamageMult = -1.0f;        // <0 = 继承全局，1.0..1000.0 = 动态伤害上限
-	int32_t growthTriggerMode = -1;     // <0 = 继承全局，0=本株击杀，1=全场击杀，2=攻击轮次
-	float growthCooldownSec = -1.0f;    // <0 = 继承全局，0.0..30.0 = 两次叠层最小冷却(秒)
-	int32_t shotsPerStack = 0;          // <=0 = 继承全局，1..100 = 每触发N次(击杀N只/攻击N轮)叠1层
+	float fireRateScalePerShot = -1.0f;     // <0 = 继承全局，1.0..5.0 = 每层攻速复利乘倍
+	float fireRateAddPerShot = -1.0f;       // <0 = 继承全局，0.0..50.0 = 每层攻速固定增量
+	float maxFireRateMult = -1.0f;          // <0 = 继承全局，1.0..500.0 = 动态攻速上限
+	float damageScalePerShot = -1.0f;       // <0 = 继承全局，1.0..5.0 = 每层伤害复利乘倍
+	float damageAddPerShot = -1.0f;         // <0 = 继承全局，0.0..500.0 = 每层伤害固定增量
+	float maxDamageMult = -1.0f;            // <0 = 继承全局，1.0..1000.0 = 动态伤害上限
+	int32_t growthTriggerMode = -1;         // <0 = 继承全局，0=本株击杀，1=本株命中，2=全场击杀，3=攻击轮次
+	int32_t growthFormulaMode = -1;         // <0 = 继承全局，0=当前值复利，1=原基础值比例，2=指定参考值比例
+	float fireRateBasePctPerStack = -1.0f;  // <0 = 继承全局，0..1000 = 攻速每层增加原基础值(%)
+	float damageBasePctPerStack = -1.0f;    // <0 = 继承全局，0..1000 = 伤害每层增加原基础值(%)
+	float fireRateRefValue = -1.0f;         // <0 = 继承全局，0.01..10000 = 攻速参考基数值
+	float fireRateRefPctPerStack = -1.0f;   // <0 = 继承全局，0..1000 = 攻速每层增加参考值(%)
+	float damageRefValue = -1.0f;           // <0 = 继承全局，0.01..10000 = 伤害参考基数值
+	float damageRefPctPerStack = -1.0f;     // <0 = 继承全局，0..1000 = 伤害每层增加参考值(%)
+	float growthCooldownSec = -1.0f;        // <0 = 继承全局，0.0..30.0 = 两次叠层最小冷却(秒)
+	int32_t shotsPerStack = 0;              // <=0 = 继承全局，1..100 = 每触发N次(击杀/命中/攻击)叠1层
 
 	int32_t critChancePct = -1;         // <0 = 继承全局，0..100 = 暴击率(%)
 	float critDamageMult = -1.0f;       // <0 = 继承全局，1.5..20.0 = 暴击伤害倍率
@@ -90,6 +106,7 @@ struct ZombieStatOverride
 struct EffectivePlantAdvancedStats
 {
 	float baseFireRateMult = 1.0f;
+	float attackIntervalSec = 0.0f;         // 0 = 关闭(按原版间隔), 0.01..5.0 = 自定义基础攻击间隔(秒)
 	float fireRateScalePerShot = 1.0f;
 	float fireRateAddPerShot = 0.0f;
 	float maxFireRateMult = 100.0f;
@@ -98,7 +115,14 @@ struct EffectivePlantAdvancedStats
 	float damageScalePerShot = 1.0f;
 	float damageAddPerShot = 0.0f;
 	float maxDamageMult = 500.0f;
-	int32_t growthTriggerMode = 0;      // 0=ON_KILL, 1=ON_GLOBAL_KILL, 2=ON_ATTACK
+	int32_t growthTriggerMode = 0;          // 0=ON_KILL, 1=ON_HIT, 2=ON_GLOBAL_KILL, 3=ON_ATTACK
+	int32_t growthFormulaMode = 0;          // 0=COMPOUND_CURRENT, 1=ADD_BASE_RATIO, 2=ADD_REF_VALUE_RATIO
+	float fireRateBasePctPerStack = 0.0f;
+	float damageBasePctPerStack = 0.0f;
+	float fireRateRefValue = 1.0f;
+	float fireRateRefPctPerStack = 0.0f;
+	float damageRefValue = 1.0f;
+	float damageRefPctPerStack = 0.0f;
 	int32_t growthCooldownTicks = 0;
 	int32_t shotsPerStack = 1;
 
@@ -152,6 +176,7 @@ struct CustomGameplayConfig
 	float plantHpMult = 1.0f;           // 0.1..100.0
 	float plantDamageMult = 1.0f;       // 0.1..100.0
 	float plantFireRateMult = 1.0f;     // 0.1..100.0
+	float plantAttackIntervalSec = 0.0f; // 0.0 = 关闭(原版), 0.01..5.0 = 趣味攻击间隔(秒)
 
 	// Global Plant Advanced Mechanics
 	float plantFireRateScalePerShot = 1.0f; // 1.0..5.0
@@ -160,9 +185,16 @@ struct CustomGameplayConfig
 	float plantDamageScalePerShot = 1.0f;   // 1.0..5.0
 	float plantDamageAddPerShot = 0.0f;     // 0.0..500.0
 	float plantMaxDamageMult = 500.0f;      // 1.0..1000.0
-	int32_t plantGrowthTriggerMode = 0;     // 0=本株击杀叠层(默认), 1=全场击杀全队叠层, 2=攻击轮次叠层
-	float plantGrowthCooldownSec = 0.0f;    // 0.0..30.0 (击杀模式默认0s不漏杀；攻击模式可设0.5~2s)
-	int32_t plantShotsPerStack = 1;         // 1..100 (每击杀N只/每攻击N轮叠1层)
+	int32_t plantGrowthTriggerMode = 0;     // 0=本株击杀, 1=本株命中, 2=全场击杀, 3=攻击轮次
+	int32_t plantGrowthFormulaMode = 0;     // 0=当前值复利, 1=原基础值比例, 2=指定参考值比例
+	float plantFireRateBasePctPerStack = 0.0f; // 0..1000 (%)
+	float plantDamageBasePctPerStack = 0.0f;   // 0..1000 (%)
+	float plantFireRateRefValue = 1.0f;        // 0.01..10000
+	float plantFireRateRefPctPerStack = 0.0f;  // 0..1000 (%)
+	float plantDamageRefValue = 1.0f;          // 0.01..10000
+	float plantDamageRefPctPerStack = 0.0f;    // 0..1000 (%)
+	float plantGrowthCooldownSec = 0.0f;    // 0.0..30.0 (击杀/命中默认0s；攻击模式可设0.5~2s)
+	int32_t plantShotsPerStack = 1;         // 1..100 (每击杀/命中/攻击N次叠1层)
 	int32_t plantCritChancePct = 0;         // 0..100
 	float plantCritDamageMult = 2.0f;       // 1.5..20.0
 	int32_t plantMultishotCount = 1;        // 1..10
@@ -241,6 +273,8 @@ int32_t GetEffectivePlantLaunchRate(SeedType seedType, int32_t vanillaRate);
 int32_t GetEffectivePlantDamage(SeedType sourceSeedType, int32_t vanillaDamage);
 
 EffectivePlantAdvancedStats GetEffectivePlantAdvancedStats(SeedType seedType);
+bool HasEffectivePlantGrowth(const EffectivePlantAdvancedStats& stats);
+float GetEffectivePlantAttackIntervalTicks(SeedType seedType, int32_t vanillaLaunchRate, int32_t shotCount, bool* outIsCustomInterval = nullptr);
 float GetEffectivePlantFireRateMultiplier(SeedType seedType, int32_t shotCount);
 float GetEffectivePlantDamageMultiplier(SeedType seedType, int32_t shotCount, bool rollCrit, bool* outIsCrit = nullptr);
 

@@ -702,6 +702,8 @@ Attachment* AttachmentHolder::AllocAttachment()
 			}
 		}
 	}
+	if (mAttachments.mSize >= mAttachments.mMaxSize)
+		return nullptr;
 
 	return mAttachments.DataArrayAlloc();
 }
@@ -954,9 +956,17 @@ AttachEffect* CreateEffectAttachment(AttachmentID& theAttachmentID, EffectType t
 	if (aAttachment == nullptr || aAttachment->mDead)
 	{
 		aAttachment = gEffectSystem->mAttachmentHolder->AllocAttachment();
+		if (aAttachment == nullptr)
+			return nullptr;
 		theAttachmentID = (AttachmentID)gEffectSystem->mAttachmentHolder->mAttachments.DataArrayGetID(aAttachment);
 	}
 
+	if (aAttachment->mNumEffects >= MAX_EFFECTS_PER_ATTACHMENT)
+	{
+		PruneDeadEffects(aAttachment);
+		if (aAttachment->mDead || aAttachment->mNumEffects >= MAX_EFFECTS_PER_ATTACHMENT)
+			return nullptr;
+	}
 	PVZP_ASSERT(aAttachment->mNumEffects < MAX_EFFECTS_PER_ATTACHMENT);
 	PVZP_ASSERT(!aAttachment->mDead);
 
@@ -973,8 +983,13 @@ AttachEffect* CreateEffectAttachment(AttachmentID& theAttachmentID, EffectType t
 
 AttachEffect* AttachReanim(AttachmentID& theAttachmentID, Reanimation* theReanimation, float theOffsetX, float theOffsetY)
 {
+	if (theReanimation == nullptr)
+		return nullptr;
+
 	unsigned int aReanimId = gEffectSystem->mReanimationHolder->mReanimations.DataArrayGetID(theReanimation);
 	AttachEffect* aAttachEffect = CreateEffectAttachment(theAttachmentID, EffectType::EFFECT_REANIM, aReanimId, theOffsetX, theOffsetY);
+	if (aAttachEffect == nullptr)
+		return nullptr;
 
 	PVZP_ASSERT(!theReanimation->mIsAttachment);
 	theReanimation->mIsAttachment = true;
@@ -989,6 +1004,8 @@ AttachEffect* AttachParticle(AttachmentID& theAttachmentID, PvzpParticleSystem* 
 
 	unsigned int aParticleId = gEffectSystem->mParticleHolder->mParticleSystems.DataArrayGetID(theParticleSystem);
 	AttachEffect* aAttachEffect = CreateEffectAttachment(theAttachmentID, EffectType::EFFECT_PARTICLE, aParticleId, theOffsetX, theOffsetY);
+	if (aAttachEffect == nullptr)
+		return nullptr;
 
 	PVZP_ASSERT(!theParticleSystem->mIsAttachment);
 	theParticleSystem->mIsAttachment = true;
