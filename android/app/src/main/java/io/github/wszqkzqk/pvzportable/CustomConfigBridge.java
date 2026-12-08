@@ -29,7 +29,7 @@ public final class CustomConfigBridge {
     // Native JNI methods exported from libmain.so
     public static native boolean nativeApplyConfigJson(String jsonStr);
     public static native String nativeGetConfigJson();
-    public static native void nativeAddSun(int amount);
+    public static native void nativeAddSun(long amount);
     public static native void nativeRefreshCooldowns();
     public static native void nativeSkipToNextWave();
     public static native void nativeKillAllZombies();
@@ -192,7 +192,7 @@ public final class CustomConfigBridge {
         return diskOk && nativeOk;
     }
 
-    public static boolean tryAddSun(int amount) {
+    public static boolean tryAddSun(long amount) {
         try {
             nativeAddSun(amount);
             return true;

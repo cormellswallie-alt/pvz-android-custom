@@ -20,6 +20,7 @@
  */
 
 #include <time.h>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <format>
@@ -1587,7 +1588,7 @@ void LawnApp::UpdateFrames()
 			}
 			if (mGameScene == GameScenes::SCENE_PLAYING)
 			{
-				int32_t aBonusSun = PvzCustom::ConsumePendingAddSun();
+				int64_t aBonusSun = PvzCustom::ConsumePendingAddSun();
 				if (aBonusSun != 0)
 				{
 					mBoard->AddSunMoney(aBonusSun);
@@ -1663,7 +1664,7 @@ void LawnApp::UpdateFrames()
 	UpdatePlayTimeStats();
 #endif
 
-	static float sCustomSpeedAccum = 0.0f;
+	static double sCustomSpeedAccum = 0.0;
 	int aUpdateCount = 1;
 	if (gSlowMo)
 	{
@@ -1683,25 +1684,35 @@ void LawnApp::UpdateFrames()
 	}
 	else if (mBoard && mGameScene == GameScenes::SCENE_PLAYING && !mBoard->mPaused)
 	{
-		float aSpeed = PvzCustom::GetEffectiveGameSpeed();
-		if (aSpeed != 1.0f)
+		double aSpeed = static_cast<double>(PvzCustom::GetEffectiveGameSpeed());
+		if (std::abs(aSpeed - 1.0) > 1e-4)
 		{
 			sCustomSpeedAccum += aSpeed;
-			aUpdateCount = static_cast<int>(sCustomSpeedAccum);
-			sCustomSpeedAccum -= static_cast<float>(aUpdateCount);
+			aUpdateCount = std::min(500, static_cast<int>(sCustomSpeedAccum));
+			sCustomSpeedAccum -= static_cast<double>(aUpdateCount);
+			if (sCustomSpeedAccum > 2.0)
+				sCustomSpeedAccum = 0.0;
 		}
 		else
 		{
-			sCustomSpeedAccum = 0.0f;
+			sCustomSpeedAccum = 0.0;
 		}
 	}
 	else
 	{
-		sCustomSpeedAccum = 0.0f;
+		sCustomSpeedAccum = 0.0;
 	}
 
+	auto aFrameStart = (aUpdateCount > 1) ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 	for (int i = 0; i < aUpdateCount; i++)
 	{
+		if (i >= 1 && aUpdateCount > 2 && (i & 1) == 0)
+		{
+			auto aElapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now() - aFrameStart).count();
+			if (aElapsedMs >= 26)
+				break;
+		}
 		mAppCounter++;
 
 		if (mBoard)

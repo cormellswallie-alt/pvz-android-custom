@@ -80,9 +80,9 @@ Board::Board(LawnApp* theApp)
 	mApp = theApp;
 	mApp->mBoard = this;
 
-	mZombies.DataArrayInitialize(1024U, "zombies");
+	mZombies.DataArrayInitialize(2048U, "zombies");
 	mPlants.DataArrayInitialize(1024U, "plants");
-	mProjectiles.DataArrayInitialize(4096U, "projectiles");
+	mProjectiles.DataArrayInitialize(8192U, "projectiles");
 	mCoins.DataArrayInitialize(2048U, "coins");
 	mLawnMowers.DataArrayInitialize(64U, "lawnmowers");
 	mGridItems.DataArrayInitialize(128U, "griditems");
@@ -557,14 +557,89 @@ void ZombiePickerInit(ZombiePicker* theZombiePicker)
 	memset(theZombiePicker->mAllWavesZombieTypeCount, 0, sizeof(theZombiePicker->mAllWavesZombieTypeCount));
 }
 
+ZombieType Board::GetZombieInWave(int theWave, int theIndex) const
+{
+	if (theWave < 0 || theIndex < 0 || theIndex >= MAX_ZOMBIES_IN_WAVE)
+		return ZombieType::ZOMBIE_INVALID;
+	if (theWave < MAX_ZOMBIE_WAVES)
+		return mZombiesInWave[theWave][theIndex];
+	size_t aOff = static_cast<size_t>(theWave - MAX_ZOMBIE_WAVES);
+	if (aOff < mOverflowZombiesInWave.size())
+		return mOverflowZombiesInWave[aOff][static_cast<size_t>(theIndex)];
+	return ZombieType::ZOMBIE_INVALID;
+}
+
+void Board::SetZombieInWave(int theWave, int theIndex, ZombieType theType)
+{
+	if (theWave < 0 || theIndex < 0 || theIndex >= MAX_ZOMBIES_IN_WAVE)
+		return;
+	if (theWave < MAX_ZOMBIE_WAVES)
+	{
+		mZombiesInWave[theWave][theIndex] = theType;
+		return;
+	}
+	size_t aOff = static_cast<size_t>(theWave - MAX_ZOMBIE_WAVES);
+	if (aOff >= mOverflowZombiesInWave.size())
+		EnsureWaveCapacity(theWave + 1);
+	if (aOff < mOverflowZombiesInWave.size())
+		mOverflowZombiesInWave[aOff][static_cast<size_t>(theIndex)] = theType;
+}
+
+int32_t Board::GetWaveExtraSpawn(int theWave) const
+{
+	if (theWave < 0)
+		return 0;
+	if (theWave < MAX_ZOMBIE_WAVES)
+		return mCustomWaveExtraSpawn[theWave];
+	size_t aOff = static_cast<size_t>(theWave - MAX_ZOMBIE_WAVES);
+	if (aOff < mCustomWaveExtraSpawnOverflow.size())
+		return mCustomWaveExtraSpawnOverflow[aOff];
+	return 0;
+}
+
+void Board::SetWaveExtraSpawn(int theWave, int32_t theExtra)
+{
+	if (theWave < 0)
+		return;
+	if (theWave < MAX_ZOMBIE_WAVES)
+	{
+		mCustomWaveExtraSpawn[theWave] = theExtra;
+		return;
+	}
+	size_t aOff = static_cast<size_t>(theWave - MAX_ZOMBIE_WAVES);
+	if (aOff >= mCustomWaveExtraSpawnOverflow.size())
+		EnsureWaveCapacity(theWave + 1);
+	if (aOff < mCustomWaveExtraSpawnOverflow.size())
+		mCustomWaveExtraSpawnOverflow[aOff] = theExtra;
+}
+
+void Board::EnsureWaveCapacity(int theNumWaves)
+{
+	int aClamped = std::clamp(theNumWaves, 0, PvzCustom::MAX_CUSTOM_WAVES);
+	if (aClamped <= MAX_ZOMBIE_WAVES)
+		return;
+	size_t aNeeded = static_cast<size_t>(aClamped - MAX_ZOMBIE_WAVES);
+	if (mOverflowZombiesInWave.size() < aNeeded)
+	{
+		size_t aOldSize = mOverflowZombiesInWave.size();
+		mOverflowZombiesInWave.resize(aNeeded);
+		for (size_t i = aOldSize; i < aNeeded; ++i)
+			mOverflowZombiesInWave[i].fill(ZombieType::ZOMBIE_INVALID);
+	}
+	if (mCustomWaveExtraSpawnOverflow.size() < aNeeded)
+	{
+		mCustomWaveExtraSpawnOverflow.resize(aNeeded, 0);
+	}
+}
+
 void Board::PutZombieInWave(ZombieType theZombieType, int theWaveNumber, ZombiePicker* theZombiePicker)
 {
-	if (theWaveNumber < 0 || theWaveNumber >= MAX_ZOMBIE_WAVES || theZombiePicker->mZombieCount >= MAX_ZOMBIES_IN_WAVE)
+	if (theWaveNumber < 0 || theWaveNumber >= PvzCustom::MAX_CUSTOM_WAVES || theZombiePicker->mZombieCount >= MAX_ZOMBIES_IN_WAVE)
 		return;
-	mZombiesInWave[theWaveNumber][theZombiePicker->mZombieCount++] = theZombieType;
+	SetZombieInWave(theWaveNumber, theZombiePicker->mZombieCount++, theZombieType);
 	if (theZombiePicker->mZombieCount < MAX_ZOMBIES_IN_WAVE)
 	{
-		mZombiesInWave[theWaveNumber][theZombiePicker->mZombieCount] = ZombieType::ZOMBIE_INVALID;
+		SetZombieInWave(theWaveNumber, theZombiePicker->mZombieCount, ZombieType::ZOMBIE_INVALID);
 	}
 	theZombiePicker->mZombiePoints -= GetZombieDefinition(theZombieType).mZombieValue;
 	theZombiePicker->mZombieTypeCount[theZombieType]++;
@@ -752,12 +827,13 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 		return;
 	}
 
-	int aTargetWaves = PvzCustom::GetEffectiveWaveCount(aBaseWaves, MAX_ZOMBIE_WAVES);
+	int aTargetWaves = PvzCustom::GetEffectiveWaveCount(aBaseWaves, PvzCustom::MAX_CUSTOM_WAVES);
 	if (theStartWave > 0)
 	{
-		aTargetWaves = std::clamp(std::max(aTargetWaves, theStartWave + 1), 1, MAX_ZOMBIE_WAVES);
+		aTargetWaves = std::clamp(std::max(aTargetWaves, theStartWave + 1), 1, PvzCustom::MAX_CUSTOM_WAVES);
 	}
-	mNumWaves = std::clamp(aTargetWaves, 1, MAX_ZOMBIE_WAVES);
+	mNumWaves = std::clamp(aTargetWaves, 1, PvzCustom::MAX_CUSTOM_WAVES);
+	EnsureWaveCapacity(mNumWaves);
 
 	PvzCustom::ZombieSpawnPoolMode aPoolMode = PvzCustom::GetEffectiveZombieSpawnPoolMode();
 	bool aUseCustomPool = (aPoolMode != PvzCustom::ZombieSpawnPoolMode::VANILLA) &&
@@ -765,7 +841,7 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 		!mApp->IsWhackAZombieLevel() && !mApp->IsBungeeBlitzLevel() &&
 		mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN &&
 		mApp->mGameMode != GameMode::GAMEMODE_TREE_OF_WISDOM;
-	float aDensityMult = PvzCustom::GetEffectiveWaveDensityMultiplier();
+	double aDensityMult = PvzCustom::GetEffectiveWaveDensityMultiplier();
 
 	PvzpWeightedArray aCustomCandidates[ZombieType::NUM_ZOMBIE_TYPES];
 	int aCustomCandCount = 0;
@@ -814,29 +890,29 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 	for (int aWave = aStart; aWave < mNumWaves; aWave++)
 	{
 		ZombiePickerInitForWave(&aZombiePicker);
-		mZombiesInWave[aWave][0] = ZombieType::ZOMBIE_INVALID;
-		mCustomWaveExtraSpawn[aWave] = 0;
+		SetZombieInWave(aWave, 0, ZombieType::ZOMBIE_INVALID);
+		SetWaveExtraSpawn(aWave, 0);
 
 		bool aIsFlagWave = IsFlagWave(aWave);
 		bool aIsFinalWave = (aWave == mNumWaves - 1);
 
 		if (aUseCustomPool)
 		{
-			int aBaseCount = std::max(1, aWave / 2 + 1);
+			int aBaseCount = std::max(1, std::min(aWave / 2 + 1, 200));
 			if (mApp->IsSurvivalMode() && mChallenge->mSurvivalStage > 0)
 			{
 				aBaseCount += mChallenge->mSurvivalStage * 2;
 			}
 			if (aIsFlagWave)
 			{
-				aBaseCount = static_cast<int>(std::lround(aBaseCount * 2.2f)) + 3;
+				aBaseCount = static_cast<int>(std::llround(static_cast<double>(aBaseCount) * 2.2)) + 3;
 			}
 			if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_COLUMN)
 			{
 				aBaseCount *= 2;
 			}
 
-			int aTargetCount = std::max(1, static_cast<int>(std::lround(aBaseCount * aDensityMult)));
+			int aTargetCount = static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(std::llround(std::clamp(static_cast<double>(aBaseCount) * aDensityMult, 1.0, 2050.0))), 1, 2050));
 			int aDirectCount = std::min(aTargetCount, MAX_ZOMBIES_IN_WAVE);
 
 			int aStartSlot = 0;
@@ -853,7 +929,7 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 			}
 			if (aTargetCount > MAX_ZOMBIES_IN_WAVE)
 			{
-				mCustomWaveExtraSpawn[aWave] = std::min(aTargetCount - MAX_ZOMBIES_IN_WAVE, 200);
+				SetWaveExtraSpawn(aWave, std::min(aTargetCount - MAX_ZOMBIES_IN_WAVE, 2000));
 			}
 			continue;
 		}
@@ -961,14 +1037,14 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 			PutZombieInWave(aZombieType, aWave, &aZombiePicker);
 		}
 
-		// Apply exact zombie density multiplier to real zombie count (so 2x/5x/10x is immediately visible even on Wave 1!)
+		// Apply exact zombie density multiplier to real zombie count (so 2x/5x/100x is immediately visible even on Wave 1!)
 		int aVanillaCount = aZombiePicker.mZombieCount;
-		if (aVanillaCount > 0 && std::abs(aDensityMult - 1.0f) > 0.01f)
+		if (aVanillaCount > 0 && std::abs(aDensityMult - 1.0) > 0.01)
 		{
-			int aTargetCount = std::max(1, static_cast<int>(std::lround(aVanillaCount * aDensityMult)));
+			int aTargetCount = static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(std::llround(std::clamp(static_cast<double>(aVanillaCount) * aDensityMult, 1.0, 2050.0))), 1, 2050));
 			if (aTargetCount < aVanillaCount)
 			{
-				mZombiesInWave[aWave][aTargetCount] = ZombieType::ZOMBIE_INVALID;
+				SetZombieInWave(aWave, aTargetCount, ZombieType::ZOMBIE_INVALID);
 			}
 			else if (aTargetCount > aVanillaCount)
 			{
@@ -981,7 +1057,7 @@ void Board::BuildZombieWavesFrom(int theStartWave)
 				}
 				if (aTargetCount > MAX_ZOMBIES_IN_WAVE)
 				{
-					mCustomWaveExtraSpawn[aWave] = std::min(aTargetCount - MAX_ZOMBIES_IN_WAVE, 200);
+					SetWaveExtraSpawn(aWave, std::min(aTargetCount - MAX_ZOMBIES_IN_WAVE, 2000));
 				}
 			}
 		}
@@ -1045,7 +1121,7 @@ void Board::ApplyLiveCustomLevelRules(bool theFromLoadGame)
 		!mApp->IsScaryPotterLevel())
 	{
 		ApplyCustomZombieAllowedPool();
-		int aRebuildStart = std::clamp(mCurrentWave, 0, MAX_ZOMBIE_WAVES - 1);
+		int aRebuildStart = std::clamp(mCurrentWave, 0, PvzCustom::MAX_CUSTOM_WAVES - 1);
 		BuildZombieWavesFrom(aRebuildStart);
 
 		// Immediately resync progress meter width for the updated mNumWaves
@@ -1546,11 +1622,12 @@ bool Board::IsZombieWaveDistributionOk()
 		return true;
 
 	int aZombieTypeCount[ZombieType::NUM_ZOMBIE_TYPES] = { 0 };
-	for (int aWave = 0; aWave < mNumWaves; aWave++)
+	int aScanWaves = std::min(mNumWaves, 200);
+	for (int aWave = 0; aWave < aScanWaves; aWave++)
 	{
 		for (int aIndex = 0; aIndex < MAX_ZOMBIES_IN_WAVE; aIndex++)
 		{
-			ZombieType aZombieType = mZombiesInWave[aWave][aIndex];
+			ZombieType aZombieType = GetZombieInWave(aWave, aIndex);
 			if (aZombieType == ZombieType::ZOMBIE_INVALID)
 			{
 				break;
@@ -3106,6 +3183,18 @@ void Board::RemoveAllZombies()
 
 void Board::ClearZombiesInRow(int theRow)
 {
+	if (theRow < 0)
+	{
+		mQueuedCustomSpawns.clear();
+	}
+	else
+	{
+		mQueuedCustomSpawns.erase(
+			std::remove_if(mQueuedCustomSpawns.begin(), mQueuedCustomSpawns.end(),
+				[theRow](const QueuedCustomSpawn& q) { return q.row == theRow; }),
+			mQueuedCustomSpawns.end());
+	}
+
 	for (Zombie* aZombie : mZombies)
 	{
 		if (aZombie->mDead)
@@ -3119,16 +3208,20 @@ void Board::ClearZombiesInRow(int theRow)
 void Board::SpawnCustomZombies(int theRow, ZombieType theZombieType, int theCount)
 {
 	int aMaxRows = StageHas6Rows() ? 6 : 5;
-	int aSafeCount = std::clamp(theCount, 1, 100);
+	int aSafeCount = std::clamp(theCount, 1, 10000);
 	int aTypeInt = static_cast<int>(theZombieType);
 	if (aTypeInt < 0 || aTypeInt >= static_cast<int>(ZombieType::NUM_ZOMBIE_TYPES))
 		theZombieType = ZombieType::ZOMBIE_NORMAL;
 	if (theZombieType == ZombieType::ZOMBIE_BOSS || theZombieType == ZombieType::ZOMBIE_BACKUP_DANCER)
 		theZombieType = ZombieType::ZOMBIE_GARGANTUAR;
 
-	for (int i = 0; i < aSafeCount; ++i)
+	constexpr int kMaxImmediatePerCall = 160;
+	int aImmediate = std::min(aSafeCount, kMaxImmediatePerCall);
+	int aSpawned = 0;
+
+	for (int i = 0; i < aImmediate; ++i)
 	{
-		if (mZombies.mSize >= mZombies.mMaxSize - 8)
+		if (mZombies.mSize >= mZombies.mMaxSize - 16)
 			break;
 
 		int aRow = theRow;
@@ -3180,10 +3273,40 @@ void Board::SpawnCustomZombies(int theRow, ZombieType theZombieType, int theCoun
 		if (aZ && aSafeCount > 1)
 		{
 			// Spread multi-spawned zombies horizontally so they march in clean formation
-			float aSpread = std::min(340.0f, static_cast<float>(i * 18 + Rand(14)));
+			float aSpread = std::min(340.0f, static_cast<float>((i % 32) * 10 + Rand(14)));
 			aZ->mPosX += aSpread;
 			aZ->mX = static_cast<int>(aZ->mPosX);
 		}
+		if (aZ)
+			aSpawned++;
+	}
+
+	int aRemaining = aSafeCount - aSpawned;
+	if (aRemaining > 0 && mQueuedCustomSpawns.size() < 64)
+	{
+		mQueuedCustomSpawns.push_back(QueuedCustomSpawn{ theRow, theZombieType, aRemaining });
+	}
+}
+
+void Board::ProcessQueuedCustomSpawns()
+{
+	if (mQueuedCustomSpawns.empty())
+		return;
+	if (mZombies.mSize >= mZombies.mMaxSize - 32)
+		return;
+
+	int aBudget = std::min<int>(48, static_cast<int>(mZombies.mMaxSize - 32 - mZombies.mSize));
+	while (!mQueuedCustomSpawns.empty() && aBudget > 0)
+	{
+		QueuedCustomSpawn& q = mQueuedCustomSpawns.front();
+		int aBatch = std::min(q.remaining, aBudget);
+		q.remaining -= aBatch;
+		aBudget -= aBatch;
+		int aRow = q.row;
+		ZombieType aType = q.zombieType;
+		if (q.remaining <= 0)
+			mQueuedCustomSpawns.erase(mQueuedCustomSpawns.begin());
+		SpawnCustomZombies(aRow, aType, aBatch);
 	}
 }
 
@@ -5414,9 +5537,9 @@ void Board::SpawnZombiesFromGraves()
 	}
 }
 
-int Board::TotalZombiesHealthInWave(int theWaveIndex)
+int64_t Board::TotalZombiesHealthInWave(int theWaveIndex)
 {
-	int aTotalHealth = 0;
+	int64_t aTotalHealth = 0;
 	for (Zombie* aZombie : mZombies)
 	{
 		if (aZombie->mDead)
@@ -5424,7 +5547,7 @@ int Board::TotalZombiesHealthInWave(int theWaveIndex)
 		if (aZombie->mFromWave == theWaveIndex && !aZombie->mMindControlled && !aZombie->IsDeadOrDying() &&
 			aZombie->mZombieType != ZombieType::ZOMBIE_BUNGEE && aZombie->mRelatedZombieID == ZombieID::ZOMBIEID_NULL)
 		{
-			aTotalHealth += aZombie->mBodyHealth + aZombie->mHelmHealth + aZombie->mShieldHealth * 0.2f + aZombie->mFlyingHealth;
+			aTotalHealth += aZombie->mBodyHealth + aZombie->mHelmHealth + (aZombie->mShieldHealth / 5) + aZombie->mFlyingHealth;
 		}
 	}
 	return aTotalHealth;
@@ -5439,7 +5562,7 @@ void Board::SpawnZombieWave()
 		SetupBungeeDrop(&aBungeeDropGrid);
 		for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
 		{
-			ZombieType aZombieType = mZombiesInWave[mCurrentWave][i];
+			ZombieType aZombieType = GetZombieInWave(mCurrentWave, i);
 			if (aZombieType == ZombieType::ZOMBIE_INVALID)
 				break;
 
@@ -5455,7 +5578,7 @@ void Board::SpawnZombieWave()
 	}
 	else
 	{
-		PVZP_ASSERT(mCurrentWave >= 0 && mCurrentWave < MAX_ZOMBIE_WAVES && mCurrentWave < mNumWaves);
+		PVZP_ASSERT(mCurrentWave >= 0 && mCurrentWave < PvzCustom::MAX_CUSTOM_WAVES && mCurrentWave < mNumWaves);
 		bool aHasLaneRules = (PvzCustom::GetEffectiveCustomSpawnRowMask() != 63) || PvzCustom::HasAnyCustomRowZombieRule();
 		auto pickCustomRowAndSpawn = [&](ZombieType theDefaultType) -> Zombie* {
 			if (!aHasLaneRules)
@@ -5495,7 +5618,7 @@ void Board::SpawnZombieWave()
 		int aSpawnedSlots = 0;
 		for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
 		{
-			ZombieType aZombieType = mZombiesInWave[mCurrentWave][i];
+			ZombieType aZombieType = GetZombieInWave(mCurrentWave, i);
 			if (aZombieType == ZombieType::ZOMBIE_INVALID)
 				break;
 			aSpawnedSlots++;
@@ -5514,14 +5637,14 @@ void Board::SpawnZombieWave()
 		}
 
 		// Overflow spawns for very high waveDensityMult (> 50 zombies/wave)
-		int aExtraCount = (mCurrentWave >= 0 && mCurrentWave < MAX_ZOMBIE_WAVES) ? mCustomWaveExtraSpawn[mCurrentWave] : 0;
+		int aExtraCount = GetWaveExtraSpawn(mCurrentWave);
 		if (aExtraCount > 0 && aSpawnedSlots > 0)
 		{
 			for (int e = 0; e < aExtraCount; e++)
 			{
 				if (mZombies.mSize >= mZombies.mMaxSize - 32)
 					break;
-				ZombieType aPick = mZombiesInWave[mCurrentWave][Rand(aSpawnedSlots)];
+				ZombieType aPick = GetZombieInWave(mCurrentWave, Rand(aSpawnedSlots));
 				if (aPick == ZombieType::ZOMBIE_INVALID || aPick == ZombieType::ZOMBIE_FLAG)
 					continue;
 				Zombie* aExtra = pickCustomRowAndSpawn(aPick);
@@ -5963,7 +6086,7 @@ void Board::UpdateZombieSpawning()
 		}
 		else
 		{
-			mZombieHealthToNextWave = RandRangeFloat(0.5f, 0.65f) * mZombieHealthWaveStart;
+			mZombieHealthToNextWave = static_cast<int64_t>(static_cast<double>(RandRangeFloat(0.5f, 0.65f)) * static_cast<double>(mZombieHealthWaveStart));
 			if (mApp->IsLittleTroubleLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_COLUMN || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_LAST_STAND)
 			{
 				mZombieCountDown = 750;
@@ -6026,7 +6149,9 @@ void Board::UpdateProgressMeter()
 		Zombie* aBoss = GetBossZombie();
 		if (aBoss && !aBoss->IsDeadOrDying())
 		{
-			mProgressMeterWidth = 150 * (aBoss->mBodyMaxHealth - aBoss->mBodyHealth) / aBoss->mBodyMaxHealth;
+			int64_t aBossMax = std::max<int64_t>(1, aBoss->mBodyMaxHealth);
+			double aBossRatio = static_cast<double>(aBossMax - aBoss->mBodyHealth) / static_cast<double>(aBossMax);
+			mProgressMeterWidth = std::clamp(static_cast<int>(std::llround(150.0 * aBossRatio)), 0, 150);
 		}
 		else
 		{
@@ -6061,16 +6186,16 @@ void Board::UpdateProgressMeter()
 		float aFraction = (mZombieCountDownStart > 0) ? ((mZombieCountDownStart - mZombieCountDown) / static_cast<float>(mZombieCountDownStart)) : 1.0f;
 		if (mZombieHealthToNextWave != -1)
 		{
-			int aHealthCurrent = TotalZombiesHealthInWave(mCurrentWave - 1);
+			int64_t aHealthCurrent = TotalZombiesHealthInWave(mCurrentWave - 1);
 			// damage that must be dealt to this wave to trigger the next wave
-			int aDamageTarget = mZombieHealthWaveStart - mZombieHealthToNextWave;
+			int64_t aDamageTarget = mZombieHealthWaveStart - mZombieHealthToNextWave;
 			if (aDamageTarget < 1)
 			{
 				aDamageTarget = 1;
 			}
 			// health fraction = damage dealt to this wave / damage needed to trigger the next wave
-			float aHealthFraction = (aDamageTarget - aHealthCurrent + mZombieHealthToNextWave) / static_cast<float>(aDamageTarget);
-			aFraction = std::max(aHealthFraction, aFraction);
+			double aHealthFraction = static_cast<double>(aDamageTarget - aHealthCurrent + mZombieHealthToNextWave) / static_cast<double>(aDamageTarget);
+			aFraction = std::max(static_cast<float>(std::clamp(aHealthFraction, 0.0, 1.0)), aFraction);
 		}
 
 		int aLength = std::clamp(aCurrentWaveLength + FloatRoundToInt((aNextWaveLength - aCurrentWaveLength) * aFraction), 1, 150);
@@ -6341,6 +6466,10 @@ void Board::Update()
 	mApp->mEffectSystem->Update();
 	mAdvice->Update();
 	UpdateTutorial();
+	if (mApp->mGameScene == GameScenes::SCENE_PLAYING)
+	{
+		ProcessQueuedCustomSpawns();
+	}
 
 	if (mCobCannonCursorDelayCounter > 0)
 	{
@@ -7230,13 +7359,13 @@ void Board::DrawProgressMeter(Graphics* g)
 	}
 	else if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_SLOT_MACHINE)
 	{
-		int aSunMoney = std::clamp(mSunMoney, 0, 2000);
+		int aSunMoney = static_cast<int>(std::clamp<int64_t>(mSunMoney, 0, 2000));
 		std::string aMatchStr = std::format("{}/{} {}", aSunMoney, 2000, PvzpStringTranslate("[SUN]"));
 		PvzpDrawString(g, aMatchStr, aPosX, 589, Sexy::FONT_DWARVENTODCRAFT12, aColor, DrawStringJustification::DS_ALIGN_CENTER);
 	}
 	else if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM)
 	{
-		int aSunMoney = std::clamp(mSunMoney, 0, 1000);
+		int aSunMoney = static_cast<int>(std::clamp<int64_t>(mSunMoney, 0, 1000));
 		std::string aMatchStr = std::format("{}/{} {}", aSunMoney, 1000, PvzpStringTranslate("[SUN]"));
 		PvzpDrawString(g, aMatchStr, aPosX, 589, Sexy::FONT_DWARVENTODCRAFT12, aColor, DrawStringJustification::DS_ALIGN_CENTER);
 	}
@@ -7585,10 +7714,10 @@ void Board::DrawDebugText(Graphics* g)
 
 		if (mZombieHealthToNextWave != -1)
 		{
-			int aTotalHealth = TotalZombiesHealthInWave(mCurrentWave - 1);
-			int aHealthRange = std::max(mZombieHealthWaveStart - mZombieHealthToNextWave, 1);
-			float aHealthFraction = static_cast<float>(mZombieHealthToNextWave - aTotalHealth + aHealthRange) / static_cast<float>(aHealthRange);
-			aText += std::format("ZombieHealth: CurZombieHealth {} trigger {} ({:.0f}%)\n", aTotalHealth, mZombieHealthToNextWave, aHealthFraction * 100);
+			int64_t aTotalHealth = TotalZombiesHealthInWave(mCurrentWave - 1);
+			int64_t aHealthRange = std::max<int64_t>(mZombieHealthWaveStart - mZombieHealthToNextWave, 1);
+			double aHealthFraction = static_cast<double>(mZombieHealthToNextWave - aTotalHealth + aHealthRange) / static_cast<double>(aHealthRange);
+			aText += std::format("ZombieHealth: CurZombieHealth {} trigger {} ({:.0f}%)\n", aTotalHealth, mZombieHealthToNextWave, aHealthFraction * 100.0);
 		}
 		else
 		{
@@ -9086,7 +9215,7 @@ void Board::KeyChar(char theChar)
 	}
 	if (theChar == '9')
 	{
-		AddSunMoney(999999);
+		AddSunMoney(PvzCustom::GetEffectiveSunCap());
 		mApp->PlaySample(SOUND_BUTTONCLICK);
 		return;
 	}
@@ -9100,7 +9229,7 @@ void Board::KeyChar(char theChar)
 	if (theChar == '-')
 	{
 		mSunMoney -= 100;
-		mSunMoney = std::max(mSunMoney, 0);
+		mSunMoney = std::max<int64_t>(mSunMoney, 0);
 		return;
 	}
 
@@ -9129,17 +9258,24 @@ void Board::KeyChar(char theChar)
 	}
 }
 
-void Board::AddSunMoney(int theAmount)
+void Board::AddSunMoney(int64_t theAmount)
 {
-	mSunMoney += theAmount;
-	mSunMoney = std::min(mSunMoney, PvzCustom::GetEffectiveSunCap());
+	int64_t aCap = PvzCustom::GetEffectiveSunCap();
+	if (theAmount >= 0)
+	{
+		mSunMoney = std::min<int64_t>(aCap, mSunMoney + std::min<int64_t>(theAmount, aCap));
+	}
+	else
+	{
+		mSunMoney = std::clamp<int64_t>(mSunMoney + theAmount, 0, aCap);
+	}
 	if (mSunMoney >= 8000)
 		ReportAchievement::GiveAchievement(mApp, SunnyDays, true);
 }
 
-int Board::CountSunBeingCollected()
+int64_t Board::CountSunBeingCollected()
 {
-	int aCount = 0;
+	int64_t aCount = 0;
 	for (Coin* aCoin : mCoins)
 	{
 		if (aCoin->mDead)
@@ -9167,7 +9303,7 @@ int Board::CountCoinsBeingCollected()
 	return aCount;
 }
 
-bool Board::TakeSunMoney(int theAmount)
+bool Board::TakeSunMoney(int64_t theAmount)
 {
 	if (PvzCustom::IsUnlimitedSunEnabled())
 	{
@@ -9184,7 +9320,7 @@ bool Board::TakeSunMoney(int theAmount)
 	return false;
 }
 
-bool Board::CanTakeSunMoney(int theAmount)
+bool Board::CanTakeSunMoney(int64_t theAmount)
 {
 	if (PvzCustom::IsUnlimitedSunEnabled())
 	{
@@ -10191,18 +10327,17 @@ int Board::CountZombieByType(ZombieType theZombieType)
 
 int Board::NumberZombiesInWave(int theWaveIndex)
 {
-	PVZP_ASSERT(theWaveIndex >= 0 && theWaveIndex < MAX_ZOMBIE_WAVES && theWaveIndex < mNumWaves);
+	PVZP_ASSERT(theWaveIndex >= 0 && theWaveIndex < PvzCustom::MAX_CUSTOM_WAVES && theWaveIndex < mNumWaves);
 
 	for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
 	{
-		if (mZombiesInWave[theWaveIndex][i] == ZombieType::ZOMBIE_INVALID)
+		if (GetZombieInWave(theWaveIndex, i) == ZombieType::ZOMBIE_INVALID)
 		{
 			return i;
 		}
 	}
 
-	PVZP_ASSERT(false);
-	return 0;
+	return MAX_ZOMBIES_IN_WAVE;
 }
 
 bool Board::IsZombieTypeSpawnedOnly(ZombieType theZombieType)

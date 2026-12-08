@@ -138,7 +138,7 @@ public final class LiveZombieDispatchDialog {
         body.addView(zHsv, makeMarginLp(d, 0, 4, 0, 8));
 
         // Count selector
-        body.addView(makeLabel(context, "3. 派遣数量（1 ~ 100 只）", d));
+        body.addView(makeLabel(context, "3. 派遣数量（1 ~ 10000 只）", d));
         LinearLayout countRow = new LinearLayout(context);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
         countRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -152,17 +152,24 @@ public final class LiveZombieDispatchDialog {
         etCount.setSingleLine(true);
         etCount.setBackground(makeRect(0xFF0A140E, 0xFF3E8E5A, 8 * d, 1f * d));
         etCount.setPadding(Math.round(8 * d), Math.round(5 * d), Math.round(8 * d), Math.round(5 * d));
-        countRow.addView(etCount, new LinearLayout.LayoutParams(Math.round(64 * d), Math.round(34 * d)));
+        countRow.addView(etCount, new LinearLayout.LayoutParams(Math.round(84 * d), Math.round(34 * d)));
 
-        int[] quickCounts = {1, 3, 5, 10, 20, 50};
+        HorizontalScrollView countHsv = new HorizontalScrollView(context);
+        countHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout countPills = new LinearLayout(context);
+        countPills.setOrientation(LinearLayout.HORIZONTAL);
+        countPills.setGravity(Gravity.CENTER_VERTICAL);
+        int[] quickCounts = {1, 5, 20, 100, 500, 2000};
         for (int qc : quickCounts) {
             Button b = makePill(context, qc + "只", 0xFF1A3224, 0xFFF0FDF4, d);
             b.setOnClickListener(v -> etCount.setText(String.valueOf(qc)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(32 * d));
             lp.setMargins(Math.round(5 * d), 0, 0, 0);
-            countRow.addView(b, lp);
+            countPills.addView(b, lp);
         }
+        countHsv.addView(countPills);
+        countRow.addView(countHsv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         body.addView(countRow, makeMarginLp(d, 0, 2, 0, 10));
 
         // Primary Dispatch + Pause Toggle Row
@@ -177,8 +184,17 @@ public final class LiveZombieDispatchDialog {
             int zId = zIds[zPos];
             int cnt = 1;
             try {
-                cnt = Math.max(1, Math.min(100, Integer.parseInt(etCount.getText().toString().trim())));
-            } catch (Exception ignored) {}
+                String rawCnt = etCount.getText().toString().trim();
+                long parsed = Long.parseLong(rawCnt);
+                cnt = (int) Math.max(1L, Math.min(10000L, parsed));
+            } catch (Exception ignored) {
+                try {
+                    double dVal = Double.parseDouble(etCount.getText().toString().trim());
+                    if (Double.isFinite(dVal)) {
+                        cnt = (int) Math.max(1L, Math.min(10000L, Math.round(dVal)));
+                    }
+                } catch (Exception ignored2) {}
+            }
             lastRowIdx = rowSel;
             lastZombiePos = zPos;
             lastCount = cnt;

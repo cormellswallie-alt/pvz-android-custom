@@ -495,8 +495,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	mPlantHealth = PvzCustom::GetEffectivePlantMaxHealth(theSeedType, mPlantHealth);
 	mPlantMaxHealth = mPlantHealth;
 	mCustomShotCount = 0;
-	mCustomFireAccum = 0.0f;
-	mCustomRegenAccum = 0.0f;
+	mCustomFireAccum = 0.0;
+	mCustomRegenAccum = 0.0;
+	mCustomBurstDmgScale = 1.0;
 	mCustomCycleAccum = 0.0f;
 	mCustomVolleyCounter = 0;
 	mCustomGrowthCooldown = 0;
@@ -688,18 +689,19 @@ bool Plant::IsSpiky()
 	return mSeedType == SeedType::SEED_SPIKEWEED || mSeedType == SeedType::SEED_SPIKEROCK;
 }
 
-void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
+void Plant::DoRowAreaDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
 	int aDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
 	Rect aAttackRect = GetPlantAttackRect(PlantWeapon::WEAPON_PRIMARY);
 	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
 	bool aIsSpike = TestBit(theDamageFlags, DamageFlags::DAMAGE_SPIKE);
-	int aBaseDamage = theDamage;
+	int64_t aBaseDamage = theDamage;
 	bool aHitAnyZombie = false;
 	if (aIsSpike && PvzCustom::IsCustomActive())
 	{
-		float aSpikeScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2);
-		aBaseDamage = std::max(1, static_cast<int>(std::lround(theDamage * aSpikeScale)));
+		double aSpikeScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2);
+		double aScaled = std::clamp(static_cast<double>(theDamage) * aSpikeScale, 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+		aBaseDamage = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aScaled)), 1, PvzCustom::MAX_DAMAGE_VALUE);
 	}
 
 	for (Zombie* aZombie : mBoard->mZombies)
@@ -721,7 +723,7 @@ void Plant::DoRowAreaDamage(int theDamage, unsigned int theDamageFlags)
 			if (GetRectOverlap(aAttackRect, aZombieRect) > 0)
 			{
 				aHitAnyZombie = true;
-				int aDamage = aBaseDamage;
+				int64_t aDamage = aBaseDamage;
 				if ((aZombie->mZombieType == ZombieType::ZOMBIE_ZAMBONI || aZombie->mZombieType == ZombieType::ZOMBIE_CATAPULT) &&
 					aIsSpike)
 				{
@@ -1019,8 +1021,10 @@ void Plant::StarFruitFire()
 	}
 
 	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
-	float aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2);
-	int aVolleys = std::clamp(aAdv.multishotCount, 1, 10);
+	double aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2) * mCustomBurstDmgScale;
+	int aMultishot = std::clamp(aAdv.multishotCount, 1, 1000);
+	int aVolleys = std::min(aMultishot, 8);
+	double aPerStarScale = std::min(1e12, aDmgScale * (static_cast<double>(aMultishot) / static_cast<double>(aVolleys)));
 
 	for (int v = 0; v < aVolleys; ++v)
 	{
@@ -1034,7 +1038,7 @@ void Plant::StarFruitFire()
 			aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
 			aProjectile->mSourceSeedType = mSeedType;
 			aProjectile->mMotionType = ProjectileMotion::MOTION_STAR;
-			aProjectile->mCustomDamageScale = aDmgScale;
+			aProjectile->mCustomDamageScale = aPerStarScale;
 			aProjectile->mCustomPierceLeft = aAdv.pierceCount;
 			aProjectile->mCustomSplashRadius = aAdv.splashRadius;
 			aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
@@ -1069,7 +1073,7 @@ void Plant::RecordCustomAttackVolley(float theVolleyFraction)
 		if (aVolleyCounter >= std::max(1, aAdv.shotsPerStack))
 		{
 			aVolleyCounter = 0;
-			if (aShotCount < 1000000)
+			if (aShotCount < 100000000)
 				aShotCount++;
 			aCooldown = aAdv.growthCooldownTicks;
 		}
@@ -1103,7 +1107,7 @@ void Plant::RecordCustomKill(bool theIsGlobalKill)
 		if (aVolleyCounter >= std::max(1, aAdv.shotsPerStack))
 		{
 			aVolleyCounter = 0;
-			if (aShotCount < 1000000)
+			if (aShotCount < 100000000)
 				aShotCount++;
 			aCooldown = aAdv.growthCooldownTicks;
 		}
@@ -1133,7 +1137,7 @@ void Plant::RecordCustomHit()
 		if (aVolleyCounter >= std::max(1, aAdv.shotsPerStack))
 		{
 			aVolleyCounter = 0;
-			if (aShotCount < 1000000)
+			if (aShotCount < 100000000)
 				aShotCount++;
 			aCooldown = aAdv.growthCooldownTicks;
 		}
@@ -1289,12 +1293,12 @@ void Plant::UpdateShooter()
 	};
 
 	bool aIsCustomInterval = false;
-	float aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
-	float aEffectiveInterval = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, mLaunchRate, mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
+	double aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
+	double aEffectiveInterval = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, mLaunchRate, mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
 	int aWindup = getPlantWindup();
 	bool aHasSecondTrigger = (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER ||
 		mSeedType == SeedType::SEED_SPLITPEA || mSeedType == SeedType::SEED_CATTAIL);
-	float aHighSpeedThreshold = static_cast<float>(aHasSecondTrigger ? (aWindup * 2 + 12) : (aWindup + 12));
+	double aHighSpeedThreshold = static_cast<double>(aHasSecondTrigger ? (aWindup * 2 + 12) : (aWindup + 12));
 
 	// High / ultra-high speed path: sub-tick continuous firing, immune to animation windup stall!
 	if (aEffectiveInterval < aHighSpeedThreshold)
@@ -1308,7 +1312,7 @@ void Plant::UpdateShooter()
 		bool aHasTarget = HasHighSpeedTarget();
 		if (!aHasTarget)
 		{
-			mCustomFireAccum = std::min(mCustomFireAccum, 0.95f);
+			mCustomFireAccum = std::min(mCustomFireAccum, 0.95);
 			if (mCustomHighSpeedAnim)
 			{
 				mCustomHighSpeedAnim = false;
@@ -1336,7 +1340,9 @@ void Plant::UpdateShooter()
 			EndBlink();
 			Reanimation* aHeadReanim = mApp->ReanimationTryToGet(mHeadReanimID);
 			Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
-			float aAnimScale = aIsCustomInterval ? std::clamp(150.0f / std::max(1.0f, aEffectiveInterval), 1.0f, 3.5f) : std::min(aRateMult, 3.5f);
+			float aAnimScale = aIsCustomInterval
+				? static_cast<float>(std::clamp(150.0 / std::max(1.0, aEffectiveInterval), 1.0, 3.5))
+				: static_cast<float>(std::min(aRateMult, 3.5));
 			float aFastAnimRate = std::clamp(35.0f * aAnimScale, 40.0f, 110.0f);
 			if (aHeadReanim && aHeadReanim->TrackExists("anim_shooting"))
 			{
@@ -1352,29 +1358,41 @@ void Plant::UpdateShooter()
 			}
 		}
 
-		float aShotsPerCycle = aIsCustomInterval ? 1.0f : getShotsPerCycle();
+		double aShotsPerCycle = aIsCustomInterval ? 1.0 : static_cast<double>(getShotsPerCycle());
 		int aShotsThisTick = 0;
-		constexpr int kMaxShotsPerTick = 6;
-		float aPerShotInterval = std::max(0.16f, aEffectiveInterval / aShotsPerCycle);
-		mCustomFireAccum += 1.0f / aPerShotInterval;
+		constexpr int kMaxShotsPerTick = 12;
+		double aPerShotInterval = std::max(1e-5, aEffectiveInterval / aShotsPerCycle);
+		mCustomFireAccum += 1.0 / aPerShotInterval;
+		if (mCustomFireAccum > static_cast<double>(kMaxShotsPerTick))
+		{
+			// Ultra-extreme fire rate DPS compression: fire kMaxShotsPerTick physical volleys
+			// and compress excess shots into per-shot damage so 100,000x fire rate deals true DPS without lag.
+			mCustomBurstDmgScale = std::min(1e9, mCustomFireAccum / static_cast<double>(kMaxShotsPerTick));
+			mCustomFireAccum = static_cast<double>(kMaxShotsPerTick);
+		}
+		else
+		{
+			mCustomBurstDmgScale = 1.0;
+		}
 
-		while (mCustomFireAccum >= 1.0f && aShotsThisTick < kMaxShotsPerTick)
+		while (mCustomFireAccum >= 1.0 && aShotsThisTick < kMaxShotsPerTick)
 		{
 			if (aShotsThisTick > 0 && !HasHighSpeedTarget())
 			{
-				mCustomFireAccum = 0.0f;
+				mCustomFireAccum = 0.0;
 				break;
 			}
-			mCustomFireAccum -= 1.0f;
+			mCustomFireAccum -= 1.0;
 			FireImmediateHighSpeed();
 			aShotsThisTick++;
 
 			// Live dynamic scaling: recalculate interval immediately if stacking occurred
 			aEffectiveInterval = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, mLaunchRate, mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
 		}
-		if (mCustomFireAccum > 2.0f)
+		mCustomBurstDmgScale = 1.0;
+		if (mCustomFireAccum > 2.0)
 		{
-			mCustomFireAccum = 2.0f;
+			mCustomFireAccum = 2.0;
 		}
 		mLaunchCounter = 1;
 		return;
@@ -1386,7 +1404,7 @@ void Plant::UpdateShooter()
 		mCustomHighSpeedAnim = false;
 	}
 
-	int aNextRate = static_cast<int>(std::lround(aEffectiveInterval));
+	int aNextRate = std::clamp(static_cast<int>(std::llround(std::clamp(aEffectiveInterval, 1.0, 1000000.0))), 1, 1000000);
 	if (aIsCustomInterval && mLaunchCounter > aNextRate && mShootingCounter == 0)
 	{
 		// Immediately honor lowered custom attack interval mid-level
@@ -1509,8 +1527,8 @@ void Plant::UpdateProductionPlant()
 	}
 	if (mLaunchCounter <= 0)
 	{
-		float aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
-		int aScaledRate = std::max(15, static_cast<int>(std::lround(mLaunchRate / std::max(0.1f, aRateMult))));
+		double aRateMult = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
+		int aScaledRate = std::clamp(static_cast<int>(std::llround(std::clamp(static_cast<double>(mLaunchRate) / std::max(0.1, aRateMult), 15.0, 1000000.0))), 15, 1000000);
 		int aJitter = std::min(150, std::max(1, aScaledRate / 6));
 		mLaunchCounter = RandRangeInt(std::max(12, aScaledRate - aJitter), aScaledRate);
 		RecordCustomAttackVolley(1.0f);
@@ -1769,32 +1787,35 @@ void Plant::UpdateSpikeweed()
 {
 	Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
 	bool aIsCustomInterval = false;
-	float aSpikeInterval = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, 100, mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
+	double aSpikeInterval = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, 100, mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
 
-	if (aIsCustomInterval || aSpikeInterval < 70.0f)
+	if (aIsCustomInterval || aSpikeInterval < 70.0)
 	{
 		bool aHasTarget = (FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY) != nullptr);
 		if (aHasTarget)
 		{
-			float aPerHitInterval = std::max(1.0f, aSpikeInterval);
-			mCustomFireAccum += 1.0f / aPerHitInterval;
-			if (mCustomFireAccum >= 1.0f)
+			double aPerHitInterval = std::max(1e-5, aSpikeInterval);
+			mCustomFireAccum += 1.0 / aPerHitInterval;
+			if (mCustomFireAccum >= 1.0)
 			{
-				int aHits = std::min(4, static_cast<int>(mCustomFireAccum));
-				mCustomFireAccum -= static_cast<float>(aHits);
+				double aDesiredHits = std::floor(mCustomFireAccum);
+				int aHits = std::min(4, static_cast<int>(std::min(aDesiredHits, 4.0)));
+				double aBoost = std::max(1.0, aDesiredHits / static_cast<double>(aHits));
+				mCustomFireAccum = std::min(2.0, mCustomFireAccum - aDesiredHits);
 				if (aBodyReanim && aBodyReanim->mLoopCount > 0)
 				{
-					PlayBodyReanim("anim_attack", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 10, std::clamp(18.0f * (100.0f / aPerHitInterval), 18.0f, 60.0f));
+					PlayBodyReanim("anim_attack", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 10, static_cast<float>(std::clamp(18.0 * (100.0 / std::max(1.0, aPerHitInterval)), 18.0, 60.0)));
 				}
+				int64_t aHitDmg = std::clamp<int64_t>(static_cast<int64_t>(std::llround(std::clamp(20.0 * aBoost, 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE)))), 1, PvzCustom::MAX_DAMAGE_VALUE);
 				for (int i = 0; i < aHits && !mDead; ++i)
 				{
-					DoRowAreaDamage(20, 33U);
+					DoRowAreaDamage(aHitDmg, 33U);
 				}
 			}
 		}
 		else
 		{
-			mCustomFireAccum = std::min(1.0f, mCustomFireAccum + 1.0f / std::max(1.0f, aSpikeInterval));
+			mCustomFireAccum = std::min(1.0, mCustomFireAccum + 1.0 / std::max(1.0, aSpikeInterval));
 			if (mState == PlantState::STATE_SPIKEWEED_ATTACKING)
 			{
 				mState = PlantState::STATE_NOTREADY;
@@ -3407,12 +3428,12 @@ void Plant::Update()
 			PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
 			if (aAdv.regenPerSec > 0)
 			{
-				mCustomRegenAccum += static_cast<float>(aAdv.regenPerSec) / 100.0f;
-				if (mCustomRegenAccum >= 1.0f)
+				mCustomRegenAccum += static_cast<double>(aAdv.regenPerSec) / 100.0;
+				if (mCustomRegenAccum >= 1.0)
 				{
-					int aHeal = static_cast<int>(mCustomRegenAccum);
-					mPlantHealth = std::min(mPlantMaxHealth, mPlantHealth + aHeal);
-					mCustomRegenAccum -= static_cast<float>(aHeal);
+					int64_t aHeal = static_cast<int64_t>(std::floor(mCustomRegenAccum));
+					mPlantHealth = std::min<int64_t>(mPlantMaxHealth, mPlantHealth + aHeal);
+					mCustomRegenAccum -= static_cast<double>(aHeal);
 				}
 			}
 		}
@@ -4671,27 +4692,9 @@ void Plant::DrawCustomStackHud(Graphics* g, float theOffsetX, float theOffsetY)
 		return;
 
 	bool aIsCustomInterval = false;
-	float aCurRate = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
-	float aCurIntervalTicks = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, std::max(1, mLaunchRate), mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
-	float aCurDmg = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, false, nullptr, mCustomShotCount2);
-
-	auto formatMult = [](float v) -> std::string {
-		char buf[24];
-		if (v >= 100.0f)
-			std::snprintf(buf, sizeof(buf), "%.0f", v);
-		else if (v >= 10.0f)
-			std::snprintf(buf, sizeof(buf), "%.1f", v);
-		else
-			std::snprintf(buf, sizeof(buf), "%.2f", v);
-		// Trim redundant trailing zeros after decimal point
-		std::string s(buf);
-		if (s.find('.') != std::string::npos)
-		{
-			while (!s.empty() && s.back() == '0') s.pop_back();
-			if (!s.empty() && s.back() == '.') s.pop_back();
-		}
-		return s;
-	};
+	double aCurRate = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
+	double aCurIntervalTicks = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, std::max(1, mLaunchRate), mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
+	double aCurDmg = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, false, nullptr, mCustomShotCount2);
 
 	struct HudLine {
 		std::string text;
@@ -4702,38 +4705,44 @@ void Plant::DrawCustomStackHud(Graphics* g, float theOffsetX, float theOffsetY)
 
 	// Line 1: Stack count (L12 or L12+4 when dual configs both stack)
 	{
-		char buf[32];
+		std::string s1 = PvzCustom::FormatCompactInt64(mCustomShotCount);
+		std::string s2 = PvzCustom::FormatCompactInt64(mCustomShotCount2);
+		std::string aStackStr;
 		if (aHasGrowth1 && aHasGrowth2)
-			std::snprintf(buf, sizeof(buf), "L%d+%d", mCustomShotCount, mCustomShotCount2);
+			aStackStr = "L" + s1 + "+" + s2;
 		else if (aHasGrowth2 && !aHasGrowth1)
-			std::snprintf(buf, sizeof(buf), "L%d", mCustomShotCount2);
+			aStackStr = "L" + s2;
 		else if (mCustomShotCount2 > 0)
-			std::snprintf(buf, sizeof(buf), "L%d+%d", mCustomShotCount, mCustomShotCount2);
+			aStackStr = "L" + s1 + "+" + s2;
 		else
-			std::snprintf(buf, sizeof(buf), "L%d", mCustomShotCount);
-		aLines[aLineCount++] = { std::string(buf), aHasStacks ? Color(255, 226, 92) : Color(190, 225, 200) };
+			aStackStr = "L" + s1;
+		aLines[aLineCount++] = { aStackStr, aHasStacks ? Color(255, 226, 92) : Color(190, 225, 200) };
 	}
 
 	// Line 2: Live fire-rate multiplier or custom attack interval
 	if (aIsCustomInterval)
 	{
-		char buf[24];
-		float aSec = aCurIntervalTicks / 100.0f;
-		if (aSec >= 1.0f)
+		char buf[32];
+		double aSec = aCurIntervalTicks / 100.0;
+		if (aSec >= 100.0)
+			std::snprintf(buf, sizeof(buf), "%.0fs", aSec);
+		else if (aSec >= 1.0)
 			std::snprintf(buf, sizeof(buf), "%.1fs", aSec);
-		else
+		else if (aSec >= 0.01)
 			std::snprintf(buf, sizeof(buf), "%.2fs", aSec);
+		else
+			std::snprintf(buf, sizeof(buf), "%.4fs", aSec);
 		aLines[aLineCount++] = { std::string(buf), Color(96, 238, 255) };
 	}
-	else if (std::abs(aCurRate - 1.0f) > 0.005f || aHasStacks)
+	else if (std::abs(aCurRate - 1.0) > 0.005 || aHasStacks)
 	{
-		aLines[aLineCount++] = { "F" + formatMult(aCurRate) + "x", Color(96, 238, 255) };
+		aLines[aLineCount++] = { "F" + PvzCustom::FormatCompactDouble(aCurRate) + "x", Color(96, 238, 255) };
 	}
 
 	// Line 3: Live damage multiplier
-	if (std::abs(aCurDmg - 1.0f) > 0.005f || aHasStacks)
+	if (std::abs(aCurDmg - 1.0) > 0.005 || aHasStacks)
 	{
-		aLines[aLineCount++] = { "D" + formatMult(aCurDmg) + "x", Color(255, 148, 96) };
+		aLines[aLineCount++] = { "D" + PvzCustom::FormatCompactDouble(aCurDmg) + "x", Color(255, 148, 96) };
 	}
 
 	Graphics aHudG(*g);
@@ -5155,8 +5164,8 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
 void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
 {
 	PvzCustom::EffectivePlantAdvancedStats aAdv = PvzCustom::GetEffectivePlantAdvancedStats(mSeedType);
-	float aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2);
-	int aMultishot = std::clamp(aAdv.multishotCount, 1, 10);
+	double aDmgScale = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, true, nullptr, mCustomShotCount2) * mCustomBurstDmgScale;
+	int aMultishot = std::clamp(aAdv.multishotCount, 1, 1000);
 
 	auto getVolleyFraction = [this]() -> float {
 		switch (mSeedType)
@@ -5174,7 +5183,8 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 
 	if (mSeedType == SeedType::SEED_FUMESHROOM)
 	{
-		int aAreaDmg = std::max(1, static_cast<int>(std::lround(20.0 * aDmgScale * aMultishot)));
+		double aRawDmg = std::clamp(20.0 * aDmgScale * static_cast<double>(aMultishot), 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+		int64_t aAreaDmg = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aRawDmg)), 1, PvzCustom::MAX_DAMAGE_VALUE);
 		DoRowAreaDamage(aAreaDmg, 2U);
 		if (mCustomSoundCooldown <= 0)
 		{
@@ -5186,7 +5196,8 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	}
 	if (mSeedType == SeedType::SEED_GLOOMSHROOM)
 	{
-		int aAreaDmg = std::max(1, static_cast<int>(std::lround(20.0 * aDmgScale * aMultishot)));
+		double aRawDmg = std::clamp(20.0 * aDmgScale * static_cast<double>(aMultishot), 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+		int64_t aAreaDmg = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aRawDmg)), 1, PvzCustom::MAX_DAMAGE_VALUE);
 		DoRowAreaDamage(aAreaDmg, 2U);
 		RecordCustomAttackVolley(0.25f);
 		return;
@@ -5392,7 +5403,8 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		}
 	}
 
-	int aShotCount = (mSeedType == SeedType::SEED_COBCANNON) ? std::min(aMultishot, 3) : aMultishot;
+	int aShotCount = (mSeedType == SeedType::SEED_COBCANNON) ? std::min(aMultishot, 6) : std::min(aMultishot, 32);
+	double aPerBulletScale = std::min(1e12, aDmgScale * (static_cast<double>(aMultishot) / static_cast<double>(aShotCount)));
 	bool aIsBackwards = (mSeedType == SeedType::SEED_LEFTPEATER) ||
 		(mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY);
 
@@ -5402,8 +5414,12 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		int aSpawnY = aOriginY;
 		if (aShotIdx > 0 && mSeedType != SeedType::SEED_COBCANNON)
 		{
-			aSpawnX += aIsBackwards ? (aShotIdx * 9) : (-aShotIdx * 9);
-			aSpawnY += static_cast<int>(std::lround((aShotIdx - (aShotCount - 1) * 0.5f) * 3.0f));
+			int aColOff = (aShotIdx % 8) * 7;
+			aSpawnX += aIsBackwards ? aColOff : -aColOff;
+			double aSpreadY = (aShotCount <= 10)
+				? ((aShotIdx - (aShotCount - 1) * 0.5) * 3.0)
+				: (((aShotIdx % 9) - 4.0) * 3.5);
+			aSpawnY += static_cast<int>(std::llround(aSpreadY));
 		}
 
 		Projectile* aProjectile = mBoard->AddProjectile(aSpawnX, aSpawnY, mRenderOrder - 1, theRow, aProjectileType);
@@ -5411,7 +5427,7 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 			break;
 		aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
 		aProjectile->mSourceSeedType = mSeedType;
-		aProjectile->mCustomDamageScale = aDmgScale;
+		aProjectile->mCustomDamageScale = aPerBulletScale;
 		aProjectile->mCustomPierceLeft = aAdv.pierceCount;
 		aProjectile->mCustomSplashRadius = aAdv.splashRadius;
 		aProjectile->mCustomSplashPct = aAdv.splashDamagePct;
@@ -5796,12 +5812,12 @@ int Plant::GetCost(SeedType theSeedType, SeedType theImitaterType)
 		if (theSeedType == SeedType::SEED_IMITATER && theImitaterType != SeedType::SEED_NONE)
 		{
 			const PlantDefinition& aPlantDef = GetPlantDefinition(theImitaterType);
-			return PvzCustom::GetEffectivePlantCost(theImitaterType, aPlantDef.mSeedCost);
+			return static_cast<int>(PvzCustom::GetEffectivePlantCost(theImitaterType, aPlantDef.mSeedCost));
 		}
 		else
 		{
 			const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
-			return PvzCustom::GetEffectivePlantCost(theSeedType, aPlantDef.mSeedCost);
+			return static_cast<int>(PvzCustom::GetEffectivePlantCost(theSeedType, aPlantDef.mSeedCost));
 		}
 	}
 	}

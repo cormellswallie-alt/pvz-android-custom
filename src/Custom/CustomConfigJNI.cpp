@@ -37,9 +37,9 @@ Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeGetConfigJson(
 
 JNIEXPORT void JNICALL
 Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeAddSun(
-	JNIEnv* /*env*/, jclass /*clazz*/, jint amount)
+	JNIEnv* /*env*/, jclass /*clazz*/, jlong amount)
 {
-	PvzCustom::RequestAddSun(static_cast<int32_t>(amount));
+	PvzCustom::RequestAddSun(static_cast<int64_t>(amount));
 }
 
 JNIEXPORT void JNICALL

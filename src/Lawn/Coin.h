@@ -72,7 +72,7 @@ public:
 	void                    Update();
 	void                    Draw(Graphics* g);
 	void                    Collect();
-	int          GetSunValue();
+	int64_t      GetSunValue();
 	static int   GetCoinValue(CoinType theCoinType);
 	void                    UpdateFade();
 	void                    UpdateFall();

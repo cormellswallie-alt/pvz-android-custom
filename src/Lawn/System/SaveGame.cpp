@@ -40,6 +40,7 @@
 #include "DataSync.h"
 #include "misc/Buffer.h"
 #include <algorithm>
+#include <limits>
 #include <cstdint>
 #include <memory>
 #include <type_traits>
@@ -772,6 +773,37 @@ static void SyncMusicTailPortable(PortableSaveContext& theContext, Music& theMus
 	theContext.SyncInt32(theMusic.mFadeOutDuration);
 }
 
+static void SyncInt64AsClampedInt32(PortableSaveContext& theContext, int64_t& theValue)
+{
+	int32_t aTmp = static_cast<int32_t>(std::clamp<int64_t>(
+		theValue,
+		static_cast<int64_t>(std::numeric_limits<int32_t>::min()),
+		static_cast<int64_t>(std::numeric_limits<int32_t>::max())));
+	theContext.SyncInt32(aTmp);
+	if (theContext.mReading)
+	{
+		theValue = static_cast<int64_t>(aTmp);
+	}
+}
+
+static void SyncZombieHealthExt64Portable(PortableSaveContext& theContext, Zombie& theZombie)
+{
+	theContext.SyncInt64(theZombie.mBodyHealth);
+	theContext.SyncInt64(theZombie.mBodyMaxHealth);
+	theContext.SyncInt64(theZombie.mHelmHealth);
+	theContext.SyncInt64(theZombie.mHelmMaxHealth);
+	theContext.SyncInt64(theZombie.mShieldHealth);
+	theContext.SyncInt64(theZombie.mShieldMaxHealth);
+	theContext.SyncInt64(theZombie.mFlyingHealth);
+	theContext.SyncInt64(theZombie.mFlyingMaxHealth);
+}
+
+static void SyncPlantHealthExt64Portable(PortableSaveContext& theContext, Plant& thePlant)
+{
+	theContext.SyncInt64(thePlant.mPlantHealth);
+	theContext.SyncInt64(thePlant.mPlantMaxHealth);
+}
+
 static void SyncZombieTailPortable(PortableSaveContext& theContext, Zombie& theZombie)
 {
 	SyncEnum32(theContext, theZombie.mZombieType);
@@ -816,15 +848,15 @@ static void SyncZombieTailPortable(PortableSaveContext& theContext, Zombie& theZ
 	theContext.SyncBool(theZombie.mYuckyFace);
 	theContext.SyncInt32(theZombie.mYuckyFaceCounter);
 	SyncEnum32(theContext, theZombie.mHelmType);
-	theContext.SyncInt32(theZombie.mBodyHealth);
-	theContext.SyncInt32(theZombie.mBodyMaxHealth);
-	theContext.SyncInt32(theZombie.mHelmHealth);
-	theContext.SyncInt32(theZombie.mHelmMaxHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mBodyHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mBodyMaxHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mHelmHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mHelmMaxHealth);
 	SyncEnum32(theContext, theZombie.mShieldType);
-	theContext.SyncInt32(theZombie.mShieldHealth);
-	theContext.SyncInt32(theZombie.mShieldMaxHealth);
-	theContext.SyncInt32(theZombie.mFlyingHealth);
-	theContext.SyncInt32(theZombie.mFlyingMaxHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mShieldHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mShieldMaxHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mFlyingHealth);
+	SyncInt64AsClampedInt32(theContext, theZombie.mFlyingMaxHealth);
 	theContext.SyncBool(theZombie.mDead);
 	SyncEnumU32(theContext, theZombie.mRelatedZombieID);
 	SyncEnumU32Array(theContext, &theZombie.mFollowerZombieID[0], MAX_ZOMBIE_FOLLOWERS);
@@ -861,8 +893,8 @@ static void SyncPlantTailPortable(PortableSaveContext& theContext, Plant& thePla
 	theContext.SyncInt32(thePlant.mFrameLength);
 	theContext.SyncInt32(thePlant.mNumFrames);
 	SyncEnum32(theContext, thePlant.mState);
-	theContext.SyncInt32(thePlant.mPlantHealth);
-	theContext.SyncInt32(thePlant.mPlantMaxHealth);
+	SyncInt64AsClampedInt32(theContext, thePlant.mPlantHealth);
+	SyncInt64AsClampedInt32(theContext, thePlant.mPlantMaxHealth);
 	theContext.SyncInt32(thePlant.mSubclass);
 	theContext.SyncInt32(thePlant.mDisappearCountdown);
 	theContext.SyncInt32(thePlant.mDoSpecialCountdown);
@@ -1367,7 +1399,7 @@ static void SyncDataArrayPortable(PortableSaveContext& theContext, DataArray<T>&
 	theContext.SyncUInt32(theDataArray.mNextKey);
 	uint32_t aMaxSize = theDataArray.mMaxSize;
 	theContext.SyncUInt32(aMaxSize);
-	if (theContext.mReading && aMaxSize != theDataArray.mMaxSize)
+	if (theContext.mReading && (aMaxSize > theDataArray.mMaxSize || theDataArray.mMaxUsedCount > theDataArray.mMaxSize))
 	{
 		theContext.mFailed = true;
 	}
@@ -1388,7 +1420,7 @@ static void SyncDataArrayIdsOnlyPortable(PortableSaveContext& theContext, DataAr
 	theContext.SyncUInt32(theDataArray.mNextKey);
 	uint32_t aMaxSize = theDataArray.mMaxSize;
 	theContext.SyncUInt32(aMaxSize);
-	if (theContext.mReading && aMaxSize != theDataArray.mMaxSize)
+	if (theContext.mReading && (aMaxSize > theDataArray.mMaxSize || theDataArray.mMaxUsedCount > theDataArray.mMaxSize))
 	{
 		theContext.mFailed = true;
 	}
@@ -1408,7 +1440,7 @@ static void SyncDataArrayPortableTLV(PortableSaveContext& theContext, DataArray<
 	theContext.SyncUInt32(theDataArray.mNextKey);
 	uint32_t aMaxSize = theDataArray.mMaxSize;
 	theContext.SyncUInt32(aMaxSize);
-	if (theContext.mReading && aMaxSize != theDataArray.mMaxSize)
+	if (theContext.mReading && (aMaxSize > theDataArray.mMaxSize || theDataArray.mMaxUsedCount > theDataArray.mMaxSize))
 	{
 		theContext.mFailed = true;
 	}
@@ -1588,6 +1620,9 @@ enum BoardBaseFieldId : uint32_t
 	BOARD_FIELD_DIAMONDS_COLLECTED,
 	BOARD_FIELD_POTTED_PLANTS_COLLECTED,
 	BOARD_FIELD_CHOCOLATE_COLLECTED,
+	BOARD_FIELD_SUN_MONEY_I64,
+	BOARD_FIELD_ZOMBIE_HEALTH_TO_NEXT_WAVE_I64,
+	BOARD_FIELD_ZOMBIE_HEALTH_WAVE_START_I64,
 	BOARD_FIELD_COUNT
 };
 
@@ -1628,7 +1663,7 @@ static constexpr BoardBaseFieldEntry gBoardBaseFields[] = {
 	{ BOARD_FIELD_SOD_POSITION, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mSodPosition); } },
 	{ BOARD_FIELD_PREV_MOUSE_X, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mPrevMouseX); } },
 	{ BOARD_FIELD_PREV_MOUSE_Y, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mPrevMouseY); } },
-	{ BOARD_FIELD_SUN_MONEY, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mSunMoney); } },
+	{ BOARD_FIELD_SUN_MONEY, [](PortableSaveContext& c, Board* theBoard){ SyncInt64AsClampedInt32(c, theBoard->mSunMoney); } },
 	{ BOARD_FIELD_NUM_WAVES, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mNumWaves); } },
 	{ BOARD_FIELD_MAIN_COUNTER, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mMainCounter); } },
 	{ BOARD_FIELD_EFFECT_COUNTER, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mEffectCounter); } },
@@ -1641,8 +1676,8 @@ static constexpr BoardBaseFieldEntry gBoardBaseFields[] = {
 	{ BOARD_FIELD_TUTORIAL_PARTICLE_ID, [](PortableSaveContext& c, Board* theBoard){ SyncEnumU32(c, theBoard->mTutorialParticleID); } },
 	{ BOARD_FIELD_TUTORIAL_TIMER, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mTutorialTimer); } },
 	{ BOARD_FIELD_LAST_BUNGEE_WAVE, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mLastBungeeWave); } },
-	{ BOARD_FIELD_ZOMBIE_HEALTH_TO_NEXT_WAVE, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mZombieHealthToNextWave); } },
-	{ BOARD_FIELD_ZOMBIE_HEALTH_WAVE_START, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mZombieHealthWaveStart); } },
+	{ BOARD_FIELD_ZOMBIE_HEALTH_TO_NEXT_WAVE, [](PortableSaveContext& c, Board* theBoard){ SyncInt64AsClampedInt32(c, theBoard->mZombieHealthToNextWave); } },
+	{ BOARD_FIELD_ZOMBIE_HEALTH_WAVE_START, [](PortableSaveContext& c, Board* theBoard){ SyncInt64AsClampedInt32(c, theBoard->mZombieHealthWaveStart); } },
 	{ BOARD_FIELD_ZOMBIE_COUNTDOWN, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mZombieCountDown); } },
 	{ BOARD_FIELD_ZOMBIE_COUNTDOWN_START, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mZombieCountDownStart); } },
 	{ BOARD_FIELD_HUGE_WAVE_COUNTDOWN, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt32(theBoard->mHugeWaveCountDown); } },
@@ -1702,6 +1737,9 @@ static constexpr BoardBaseFieldEntry gBoardBaseFields[] = {
 	{ BOARD_FIELD_DIAMONDS_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mDiamondsCollected); } },
 	{ BOARD_FIELD_POTTED_PLANTS_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mPottedPlantsCollected); } },
 	{ BOARD_FIELD_CHOCOLATE_COLLECTED, [](PortableSaveContext& c, Board* theBoard){ c.SyncUInt32(theBoard->mChocolateCollected); } },
+	{ BOARD_FIELD_SUN_MONEY_I64, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt64(theBoard->mSunMoney); } },
+	{ BOARD_FIELD_ZOMBIE_HEALTH_TO_NEXT_WAVE_I64, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt64(theBoard->mZombieHealthToNextWave); } },
+	{ BOARD_FIELD_ZOMBIE_HEALTH_WAVE_START_I64, [](PortableSaveContext& c, Board* theBoard){ c.SyncInt64(theBoard->mZombieHealthWaveStart); } },
 };
 
 // The enum is contiguous starting at 1: the table must cover every id, in id order, so readers can index it directly.
@@ -1747,14 +1785,46 @@ static void SyncBoardBasePortable(PortableSaveContext& theContext, Board* theBoa
 	}
 }
 
+constexpr uint32_t PORTABLE_FIELD_EXT_I64 = 101U;
+
+template <typename T, typename TTailSync, typename TExt64Sync>
+static void SyncDataArrayObjectsTLVWithExt64(PortableSaveContext& theContext, DataArray<T>& theDataArray, TTailSync theTailSync, TExt64Sync theExt64Sync)
+{
+	SyncDataArrayPortableTLV(theContext, theDataArray,
+		[&](std::vector<uint8_t>& aOut, T& anItem)
+		{
+			if constexpr (std::is_base_of_v<GameObject, T>)
+				WriteGameObjectField(aOut, 1U, anItem);
+			AppendFieldWithSync(aOut, PORTABLE_FIELD_TAIL, [&](PortableSaveContext& c){ theTailSync(c, anItem); });
+			AppendFieldWithSync(aOut, PORTABLE_FIELD_EXT_I64, [&](PortableSaveContext& c){ theExt64Sync(c, anItem); });
+		},
+		[&](uint32_t aFieldId, const uint8_t* aData, size_t aSize, T& anItem)
+		{
+			switch (aFieldId)
+			{
+			case 1U:
+				if constexpr (std::is_base_of_v<GameObject, T>)
+					ReadGameObjectField(aData, aSize, anItem);
+				break;
+			case PORTABLE_FIELD_TAIL:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ theTailSync(c, anItem); });
+				break;
+			case PORTABLE_FIELD_EXT_I64:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ theExt64Sync(c, anItem); });
+				break;
+			default: break;
+			}
+		});
+}
+
 static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard)
 {
-	SyncDataArrayObjectsTLV(theContext, theBoard->mZombies, SyncZombieTailPortable);
+	SyncDataArrayObjectsTLVWithExt64(theContext, theBoard->mZombies, SyncZombieTailPortable, SyncZombieHealthExt64Portable);
 }
 
 static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 {
-	SyncDataArrayObjectsTLV(theContext, theBoard->mPlants, SyncPlantTailPortable);
+	SyncDataArrayObjectsTLVWithExt64(theContext, theBoard->mPlants, SyncPlantTailPortable, SyncPlantHealthExt64Portable);
 }
 
 static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theBoard)

@@ -570,20 +570,20 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 		{
 			if (theUseCurrentCost)
 			{
-				aCostStr = std::to_string(gLawnApp->mBoard->GetCurrentPlantCost(theSeedType, theImitaterType));
+				aCostStr = PvzCustom::FormatCompactInt64(gLawnApp->mBoard->GetCurrentPlantCost(theSeedType, theImitaterType));
 			}
 			else
 			{
-				aCostStr = std::format("{}+", Plant::GetCost(theSeedType, theImitaterType));
+				aCostStr = PvzCustom::FormatCompactInt64(Plant::GetCost(theSeedType, theImitaterType)) + "+";
 			}
 		}
 		else
 		{
-			aCostStr = std::to_string(Plant::GetCost(theSeedType, theImitaterType));
+			aCostStr = PvzCustom::FormatCompactInt64(Plant::GetCost(theSeedType, theImitaterType));
 		}
 
 		_Font* aTextFont = Sexy::FONT_PICO129;
-		int aTextOffsetX = 32 - aTextFont->StringWidth(aCostStr);
+		int aTextOffsetX = std::max(2, 32 - aTextFont->StringWidth(aCostStr));
 		int aTextOffsetY = aTextFont->GetAscent() + 54;
 		if (g->mScaleX == 1.0f && g->mScaleY == 1.0f)
 		{
@@ -977,7 +977,7 @@ void SeedBank::Draw(Graphics* g)
 
 	if (!mBoard->HasConveyorBeltSeedBank())
 	{
-		std::string aMoneyLabel = std::to_string(std::max(mBoard->mSunMoney, 0));
+		std::string aMoneyLabel = PvzCustom::FormatCompactInt64(std::max<int64_t>(mBoard->mSunMoney, 0));
 		Color aMoneyColor(0, 0, 0);
 		if (mBoard->mOutOfMoneyCounter > 0 && mBoard->mOutOfMoneyCounter % 20 < 10)
 		{

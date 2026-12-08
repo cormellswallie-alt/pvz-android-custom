@@ -2201,8 +2201,9 @@ void Zombie::UpdateZombieGargantuar()
 			aZombieImp->mZombiePhase = ZombiePhase::PHASE_IMP_GETTING_THROWN;
 #ifdef PVZP_DO_FIX_BUGS
 			aZombieImp->mScaleZombie = mScaleZombie;
-			aZombieImp->mBodyHealth *= mScaleZombie * mScaleZombie;
-			aZombieImp->mBodyMaxHealth *= mScaleZombie * mScaleZombie;
+			double aScaleSq = static_cast<double>(mScaleZombie) * static_cast<double>(mScaleZombie);
+			aZombieImp->mBodyHealth = std::max<int64_t>(1, static_cast<int64_t>(std::llround(static_cast<double>(aZombieImp->mBodyHealth) * aScaleSq)));
+			aZombieImp->mBodyMaxHealth = std::max<int64_t>(1, static_cast<int64_t>(std::llround(static_cast<double>(aZombieImp->mBodyMaxHealth) * aScaleSq)));
 
 			if (mMindControlled)
 			{
@@ -4780,7 +4781,7 @@ void Zombie::UpdatePlaying()
 
 		if (isDying)
 		{
-			int aDamage = 1;
+			int64_t aDamage = 1;
 			if (mZombieType == ZombieType::ZOMBIE_YETI)
 			{
 				aDamage = 10;
@@ -4788,6 +4789,10 @@ void Zombie::UpdatePlaying()
 			if (mBodyMaxHealth >= 500)
 			{
 				aDamage = 3;
+			}
+			if (mBodyMaxHealth > 2000)
+			{
+				aDamage = std::max<int64_t>(aDamage, mBodyMaxHealth / 300);
 			}
 
 			if (Rand(5) == 0)
@@ -7202,11 +7207,11 @@ void Zombie::EatPlant(Plant* thePlant)
 	if (mChilledCounter > 0 && mZombieAge % 2 == 1)
 		return;
 
-	int aEatDamage = PvzCustom::GetEffectiveZombieBiteDamage(mZombieType, DAMAGE_PER_EAT);
+	int64_t aEatDamage = PvzCustom::GetEffectiveZombieBiteDamage(mZombieType, DAMAGE_PER_EAT);
 	if (mApp->IsIZombieLevel() && thePlant->mSeedType == SeedType::SEED_SUNFLOWER)
 	{
-		int aStageBeforeChew = thePlant->mPlantHealth / 40;
-		int aStageAfterChew = (thePlant->mPlantHealth - aEatDamage) / 40;
+		int64_t aStageBeforeChew = thePlant->mPlantHealth / 40;
+		int64_t aStageAfterChew = (thePlant->mPlantHealth - aEatDamage) / 40;
 		if (aStageAfterChew < aStageBeforeChew || thePlant->mPlantHealth - aEatDamage <= 0)  // if this chew lowers the plant's health by at least one stage
 		{
 			mBoard->AddCoin(thePlant->mX, thePlant->mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
@@ -7718,7 +7723,7 @@ void Zombie::DropShield(unsigned int theDamageFlags)
 	mShieldType = ShieldType::SHIELDTYPE_NONE;
 }
 
-int Zombie::TakeShieldDamage(int theDamage, unsigned int theDamageFlags)
+int64_t Zombie::TakeShieldDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
 	if (!TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_DOESNT_CAUSE_FLASH)))
 	{
@@ -7736,8 +7741,8 @@ int Zombie::TakeShieldDamage(int theDamage, unsigned int theDamageFlags)
 	}
 
 	int aDamageIndexBeforeDamage = GetShieldDamageIndex();
-	int aDamageActual = std::min(mShieldHealth, theDamage);
-	int aDamageRemaining = theDamage - aDamageActual;
+	int64_t aDamageActual = std::min<int64_t>(mShieldHealth, theDamage);
+	int64_t aDamageRemaining = theDamage - aDamageActual;
 	mShieldHealth -= aDamageActual;
 	if (mShieldHealth == 0)
 	{
@@ -7835,7 +7840,7 @@ void Zombie::DropHelm(unsigned int theDamageFlags)
 	mHelmType = HelmType::HELMTYPE_NONE;
 }
 
-int Zombie::TakeHelmDamage(int theDamage, unsigned int theDamageFlags)
+int64_t Zombie::TakeHelmDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
 	if (!TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_DOESNT_CAUSE_FLASH)))
 	{
@@ -7843,8 +7848,8 @@ int Zombie::TakeHelmDamage(int theDamage, unsigned int theDamageFlags)
 	}
 
 	int aDamageIndexBeforeDamage = GetHelmDamageIndex();
-	int aDamageActual = std::min(mHelmHealth, theDamage);
-	int aDamageRemaining = theDamage - aDamageActual;
+	int64_t aDamageActual = std::min<int64_t>(mHelmHealth, theDamage);
+	int64_t aDamageRemaining = theDamage - aDamageActual;
 	mHelmHealth -= aDamageActual;
 	if (TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_FREEZE)))
 	{
@@ -7921,15 +7926,15 @@ int Zombie::TakeHelmDamage(int theDamage, unsigned int theDamageFlags)
 	return aDamageRemaining;
 }
 
-int Zombie::TakeFlyingDamage(int theDamage, unsigned int theDamageFlags)
+int64_t Zombie::TakeFlyingDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
 	if (!TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_DOESNT_CAUSE_FLASH)))
 	{
 		mJustGotShotCounter = 25;
 	}
 
-	int aDamageActual = std::min(mFlyingHealth, theDamage);
-	int aDamageRemaining = theDamage - aDamageActual;
+	int64_t aDamageActual = std::min<int64_t>(mFlyingHealth, theDamage);
+	int64_t aDamageRemaining = theDamage - aDamageActual;
 	mFlyingHealth -= aDamageActual;
 	if (mFlyingHealth == 0)
 	{
@@ -7939,7 +7944,7 @@ int Zombie::TakeFlyingDamage(int theDamage, unsigned int theDamageFlags)
 	return aDamageRemaining;
 }
 
-void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
+void Zombie::TakeBodyDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
 	if (!TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_DOESNT_CAUSE_FLASH)))
 	{
@@ -7951,7 +7956,7 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
 		ApplyChill(false);
 	}
 
-	int aBodyHealthOrigin = mBodyHealth;
+	int64_t aBodyHealthOrigin = mBodyHealth;
 	int aDamageIndexBeforeDamage = GetBodyDamageIndex();
 	mBodyHealth -= theDamage;
 	int aDamageIndexAfterDamage = GetBodyDamageIndex();
@@ -8088,12 +8093,12 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
 	}
 }
 
-void Zombie::TakeDamage(int theDamage, unsigned int theDamageFlags)
+void Zombie::TakeDamage(int64_t theDamage, unsigned int theDamageFlags)
 {
-	if (mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING || IsDeadOrDying())
+	if (theDamage <= 0 || mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING || IsDeadOrDying())
 		return;
 
-	int aDamageRemaining = theDamage;
+	int64_t aDamageRemaining = theDamage;
 
 	if (IsFlying())
 	{

@@ -438,7 +438,7 @@ void Coin::ScoreCoin()
 
 	if (IsSun())
 	{
-		int aSunValue = GetSunValue();
+		int64_t aSunValue = GetSunValue();
 		mBoard->AddSunMoney(aSunValue);
 	}
 	else if (IsMoney())
@@ -1274,8 +1274,8 @@ void Coin::Collect()
 		for (int i = 0; i < mBoard->mSeedBank->mNumPackets; i++)
 		{
 			SeedPacket* aSeedPacket = &mBoard->mSeedBank->mSeedPackets[i];
-			int aCost = mBoard->GetCurrentPlantCost(aSeedPacket->mPacketType, aSeedPacket->mImitaterType);
-			int aSunProfit = mBoard->mSunMoney + mBoard->CountSunBeingCollected() - aCost;
+			int64_t aCost = mBoard->GetCurrentPlantCost(aSeedPacket->mPacketType, aSeedPacket->mImitaterType);
+			int64_t aSunProfit = mBoard->mSunMoney + mBoard->CountSunBeingCollected() - aCost;
 			if (aSunProfit >= 0 && aSunProfit < GetSunValue())
 			{
 				aSeedPacket->FlashIfReady();
@@ -1300,9 +1300,9 @@ float Coin::GetSunScale()
 	return mType == CoinType::COIN_SMALLSUN ? 0.5f : mType == CoinType::COIN_LARGESUN ? 2.0f : 1.0f;
 }
 
-int Coin::GetSunValue()
+int64_t Coin::GetSunValue()
 {
-	int aBase = mType == CoinType::COIN_SUN ? 25 : mType == CoinType::COIN_SMALLSUN ? 15 : mType == CoinType::COIN_LARGESUN ? 50 : 0;
+	int64_t aBase = mType == CoinType::COIN_SUN ? 25 : mType == CoinType::COIN_SMALLSUN ? 15 : mType == CoinType::COIN_LARGESUN ? 50 : 0;
 	return PvzCustom::GetEffectiveSunValue(aBase);
 }
 

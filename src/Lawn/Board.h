@@ -22,8 +22,10 @@
 #ifndef PVZP_LAWN_BOARD_H
 #define PVZP_LAWN_BOARD_H
 
+#include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "../ConstEnums.h"
 #include "../PvzpLib/DataArray.h"
@@ -144,6 +146,11 @@ public:
 	std::unique_ptr<ToolTipWidget>		mToolTip;
 	std::unique_ptr<CutScene>			mCutScene;
 	std::unique_ptr<Challenge>			mChallenge;
+	// Dynamic custom extensions kept before mPaused so legacy SyncBytes(&mPaused, ...) never touches non-POD fields
+	struct QueuedCustomSpawn { int32_t row; ZombieType zombieType; int32_t remaining; };
+	std::vector<std::array<ZombieType, MAX_ZOMBIES_IN_WAVE>> mOverflowZombiesInWave;
+	std::vector<int32_t>				mCustomWaveExtraSpawnOverflow;
+	std::vector<QueuedCustomSpawn>		mQueuedCustomSpawns;
 	bool							mPaused;
 	GridSquareType					mGridSquareType[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
 	int32_t							mGridCelLook[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
@@ -174,7 +181,7 @@ public:
 	int32_t							mSodPosition;
 	int32_t							mPrevMouseX;
 	int32_t							mPrevMouseY;
-	int32_t							mSunMoney;
+	int64_t							mSunMoney;
 	int32_t							mNumWaves;
 	uint32_t						mMainCounter;
 	uint32_t						mEffectCounter;
@@ -188,8 +195,8 @@ public:
 	ParticleSystemID				mTutorialParticleID;
 	int32_t							mTutorialTimer;
 	int32_t							mLastBungeeWave;
-	int32_t							mZombieHealthToNextWave;
-	int32_t							mZombieHealthWaveStart;
+	int64_t							mZombieHealthToNextWave;
+	int64_t							mZombieHealthWaveStart;
 	int32_t							mZombieCountDown;
 	int32_t							mZombieCountDownStart;
 	int32_t							mHugeWaveCountDown;
@@ -255,7 +262,7 @@ public:
 	~Board() override;
 
 	void							DisposeBoard();
-	int								CountSunBeingCollected();
+	int64_t							CountSunBeingCollected();
 	void							DrawGameObjects(Graphics* g);
 	void							ClearCursor();
 	bool					AreEnemyZombiesOnScreen();
@@ -278,6 +285,12 @@ public:
 	void							RemoveAllZombies();
 	void							ClearZombiesInRow(int theRow);
 	void							SpawnCustomZombies(int theRow, ZombieType theZombieType, int theCount);
+	void							ProcessQueuedCustomSpawns();
+	ZombieType						GetZombieInWave(int theWave, int theIndex) const;
+	void							SetZombieInWave(int theWave, int theIndex, ZombieType theType);
+	int32_t							GetWaveExtraSpawn(int theWave) const;
+	void							SetWaveExtraSpawn(int theWave, int32_t theExtra);
+	void							EnsureWaveCapacity(int theNumWaves);
 	void							RemoveCutsceneZombies();
 	void							SpawnZombiesFromGraves();
 	PlantingReason					CanPlantAt(int theGridX, int theGridY, SeedType theSeedType);
@@ -298,9 +311,9 @@ public:
 	void							ButtonMouseEnter(int) override{}
 	void							ButtonMouseLeave(int) override{}
 	void							ButtonMouseMove(int, int, int) override{}
-	void					AddSunMoney(int theAmount);
-	bool							TakeSunMoney(int theAmount);
-	bool					CanTakeSunMoney(int theAmount);
+	void					AddSunMoney(int64_t theAmount);
+	bool							TakeSunMoney(int64_t theAmount);
+	bool					CanTakeSunMoney(int64_t theAmount);
 	void					Pause(bool thePause);
 	inline bool						MakeEasyZombieType() { /* not found */return false; }
 	void							TryToSaveGame();
@@ -344,7 +357,7 @@ public:
 	void					ClearAdvice(AdviceType theHelpIndex);
 	bool							RowCanHaveZombieType(int theRow, ZombieType theZombieType);
 	int					NumberZombiesInWave(int theWaveIndex);
-	int								TotalZombiesHealthInWave(int theWaveIndex);
+	int64_t							TotalZombiesHealthInWave(int theWaveIndex);
 	void							DrawDebugText(Graphics* g);
 	void							DrawUICoinBank(Graphics* g);
 	void					ShowCoinBank(int theDuration = 1000);

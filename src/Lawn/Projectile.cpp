@@ -499,26 +499,28 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 		}
 	}
 
-	int aOriginalDamage = aProjectileDef.mDamage;
+	int64_t aOriginalDamage = aProjectileDef.mDamage;
 	if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
 	{
-		if (mCustomDamageScale > 0.0f)
-			aOriginalDamage = std::max(1, static_cast<int>(std::lround(aOriginalDamage * mCustomDamageScale)));
+		if (mCustomDamageScale > 0.0)
+		{
+			double aScaled = std::clamp(static_cast<double>(aOriginalDamage) * mCustomDamageScale, 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+			aOriginalDamage = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aScaled)), 1, PvzCustom::MAX_DAMAGE_VALUE);
+		}
 		else
+		{
 			aOriginalDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aOriginalDamage);
+		}
 	}
-	int aSplashDamage = std::max(1, aOriginalDamage / 3);
-	int aMaxSplashDamageAmount = aOriginalDamage * 7;
+	int64_t aSplashDamage = std::max<int64_t>(1, aOriginalDamage / 3);
+	int64_t aMaxSplashDamageAmount = aOriginalDamage * 7;
 	if (mProjectileType == ProjectileType::PROJECTILE_FIREBALL)
 	{
 		aMaxSplashDamageAmount = aOriginalDamage;
 	}
-	int aSplashDamageAmount = aSplashDamage * aZombiesGetSplashed;
-	if (aSplashDamageAmount > aMaxSplashDamageAmount)
+	if (aZombiesGetSplashed > 0 && aSplashDamage > aMaxSplashDamageAmount / aZombiesGetSplashed)
 	{
-		//aSplashDamage *= aMaxSplashDamageAmount / aSplashDamage;
-		aSplashDamage = aOriginalDamage * aMaxSplashDamageAmount / (aSplashDamageAmount * 3);
-		aSplashDamage = std::max(aSplashDamage, 1);
+		aSplashDamage = std::max<int64_t>(1, aMaxSplashDamageAmount / aZombiesGetSplashed);
 	}
 
 	for (Zombie* aZombie : mBoard->mZombies)
@@ -866,13 +868,18 @@ void Projectile::DoImpact(Zombie* theZombie)
 		PlayImpactSound(theZombie);
 	}
 
-	int aResolvedDamage = GetProjectileDef().mDamage;
+	int64_t aResolvedDamage = GetProjectileDef().mDamage;
 	if (mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
 	{
-		if (mCustomDamageScale > 0.0f)
-			aResolvedDamage = std::max(1, static_cast<int>(std::lround(aResolvedDamage * mCustomDamageScale)));
+		if (mCustomDamageScale > 0.0)
+		{
+			double aScaled = std::clamp(static_cast<double>(aResolvedDamage) * mCustomDamageScale, 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+			aResolvedDamage = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aScaled)), 1, PvzCustom::MAX_DAMAGE_VALUE);
+		}
 		else
+		{
 			aResolvedDamage = PvzCustom::GetEffectivePlantDamage(mSourceSeedType, aResolvedDamage);
+		}
 	}
 
 	if (IsSplashDamage(theZombie))
@@ -953,11 +960,12 @@ void Projectile::DoImpact(Zombie* theZombie)
 
 	if (mCustomSplashRadius > 0 && mCustomSplashPct > 0 && mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
 	{
-		int aSplashDmg = std::max(1, static_cast<int>(std::lround(aResolvedDamage * (mCustomSplashPct / 100.0))));
-		int aRowRange = (mCustomSplashRadius >= 60) ? 1 : 0;
-		float aCenterX = mPosX + 20.0f;
-		float aCenterY = mPosY + 20.0f;
-		float aRadSq = static_cast<float>(mCustomSplashRadius * mCustomSplashRadius);
+		double aSplashRaw = std::clamp(static_cast<double>(aResolvedDamage) * (static_cast<double>(mCustomSplashPct) / 100.0), 1.0, static_cast<double>(PvzCustom::MAX_DAMAGE_VALUE));
+		int64_t aSplashDmg = std::clamp<int64_t>(static_cast<int64_t>(std::llround(aSplashRaw)), 1, PvzCustom::MAX_DAMAGE_VALUE);
+		int aRowRange = (mCustomSplashRadius < 60) ? 0 : std::min(6, mCustomSplashRadius / 85 + 1);
+		double aCenterX = mPosX + 20.0;
+		double aCenterY = mPosY + 20.0;
+		double aRadSq = static_cast<double>(mCustomSplashRadius) * static_cast<double>(mCustomSplashRadius);
 		for (Zombie* aOther : mBoard->mZombies)
 		{
 			if (aOther->mDead || aOther == theZombie)
@@ -967,8 +975,8 @@ void Projectile::DoImpact(Zombie* theZombie)
 			if (!aOther->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 				continue;
 			Rect aRect = aOther->GetZombieRect();
-			float dx = (aRect.mX + aRect.mWidth * 0.5f) - aCenterX;
-			float dy = (aRect.mY + aRect.mHeight * 0.5f) - aCenterY;
+			double dx = (aRect.mX + aRect.mWidth * 0.5) - aCenterX;
+			double dy = (aRect.mY + aRect.mHeight * 0.5) - aCenterY;
 			if (dx * dx + dy * dy <= aRadSq)
 			{
 				aOther->MarkCustomAttacker(mCustomSourcePlantID);
@@ -1092,7 +1100,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		mProjectileType != ProjectileType::PROJECTILE_ZOMBIE_PEA)
 	{
 		mCustomLastHitZombie = mBoard->ZombieGetID(theZombie);
-		if (mCustomPierceLeft < 99)
+		if (mCustomPierceLeft < PvzCustom::INFINITE_PIERCE_SENTINEL)
 		{
 			mCustomPierceLeft--;
 		}

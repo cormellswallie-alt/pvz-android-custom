@@ -1764,7 +1764,7 @@ void Challenge::UpdateStormyNight()
 
 void Challenge::UpdateSlotMachine()
 {
-	int aSunMoney = std::clamp(mBoard->mSunMoney, 0, 2000);
+	int aSunMoney = static_cast<int>(std::clamp<int64_t>(mBoard->mSunMoney, 0, 2000));
 	if (aSunMoney >= SLOT_MACHINE_WINNING_SCORE - 100)
 	{
 		mBoard->DisplayAdvice("[ADVICE_ALMOST_THERE]", MESSAGE_STYLE_HINT_FAST, ADVICE_ALMOST_THERE);
@@ -2725,14 +2725,14 @@ void Challenge::SpawnZombieWave()
 		mBoard->mCurrentWave = mBoard->mNumWaves - 1;
 		for (int i = 0; i < MAX_ZOMBIES_IN_WAVE; i++)
 		{
-			ZombieType aWaveZombie = mBoard->mZombiesInWave[mBoard->mCurrentWave][i];
+			ZombieType aWaveZombie = mBoard->GetZombieInWave(mBoard->mCurrentWave, i);
 			if (aWaveZombie == ZOMBIE_INVALID)
 			{
 				break;
 			}
 			if (aWaveZombie == ZOMBIE_FLAG)
 			{
-				mBoard->mZombiesInWave[mBoard->mCurrentWave][i] = ZOMBIE_NORMAL;
+				mBoard->SetZombieInWave(mBoard->mCurrentWave, i, ZOMBIE_NORMAL);
 			}
 		}
 	}
@@ -3394,7 +3394,7 @@ void Challenge::ZombiquariumUpdate()
 		mBoard->DisplayAdvice(aMsg, MESSAGE_STYLE_HINT_TALL_FAST, ADVICE_ZOMBIQUARIUM_COLLECT_SUN);
 	}
 
-	int aScore = std::clamp(mBoard->mSunMoney, 0, ZOMBIQUARIUM_WINNING_SCORE);
+	int aScore = static_cast<int>(std::clamp<int64_t>(mBoard->mSunMoney, 0, ZOMBIQUARIUM_WINNING_SCORE));
 	mBoard->mProgressMeterWidth = PvzpAnimateCurve(0, ZOMBIQUARIUM_WINNING_SCORE, aScore, 0, PROGRESS_METER_COUNTER, CURVE_LINEAR);
 	if (aScore >= ZOMBIQUARIUM_WINNING_SCORE - 100)
 	{
@@ -4410,7 +4410,7 @@ void Challenge::IZombieStart()
 
 void Challenge::IZombieUpdate()
 {
-	int aSunMoney = mBoard->mSunMoney + mBoard->CountSunBeingCollected();
+	int64_t aSunMoney = mBoard->mSunMoney + mBoard->CountSunBeingCollected();
 
 	for (Zombie* aZombie : mBoard->mZombies)
 	{
@@ -4607,7 +4607,7 @@ void Challenge::IZombiePlantDropRemainingSun(Plant* thePlant)
 {
 	if (thePlant->mSeedType == SEED_SUNFLOWER)
 	{
-		int aSunCount = thePlant->mPlantHealth / 40 + 1;
+		int aSunCount = static_cast<int>(std::clamp<int64_t>(thePlant->mPlantHealth / 40 + 1, 1, 32));
 		for (int i = 0; i < aSunCount; i++)
 		{
 			mBoard->AddCoin(thePlant->mX + 5 * i, thePlant->mY, COIN_SUN, COIN_MOTION_FROM_PLANT);

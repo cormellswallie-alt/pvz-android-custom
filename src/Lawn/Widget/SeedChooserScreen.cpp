@@ -567,11 +567,12 @@ bool SeedChooserScreen::DisplayRepickWarningDialog(const char* theMessage)
 
 bool SeedChooserScreen::FlyersAreComming()
 {
-	for (int aWave = 0; aWave < mBoard->mNumWaves; aWave++)
+	int aScanWaves = std::min(mBoard->mNumWaves, 200);
+	for (int aWave = 0; aWave < aScanWaves; aWave++)
 	{
 		for (int anIndex = 0; anIndex < MAX_ZOMBIES_IN_WAVE; anIndex++)
 		{
-			ZombieType aZombieType = mBoard->mZombiesInWave[aWave][anIndex];
+			ZombieType aZombieType = mBoard->GetZombieInWave(aWave, anIndex);
 			if (aZombieType == ZOMBIE_INVALID)
 				break;
 

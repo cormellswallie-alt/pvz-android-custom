@@ -76,7 +76,7 @@ public:
 	SeedType                mSourceSeedType = SeedType::SEED_NONE;
 
 	// Transient runtime state for custom dynamic damage, pierce, splash & bonus effects
-	float                   mCustomDamageScale = -1.0f;
+	double                  mCustomDamageScale = -1.0;
 	int32_t                 mCustomPierceLeft = 0;
 	int32_t                 mCustomSplashRadius = 0;
 	int32_t                 mCustomSplashPct = 50;

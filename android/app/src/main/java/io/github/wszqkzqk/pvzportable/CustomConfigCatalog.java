@@ -360,7 +360,7 @@ public final class CustomConfigCatalog {
                     c.put("plantFireRateMult", 5.0);
                     c.put("plantDamageMult", 2.0);
                     c.put("plantMultishotCount", 3);
-                    c.put("plantPierceCount", 99);
+                    c.put("plantPierceCount", 9999);
                     c.put("plantSplashRadius", 60);
                     c.put("plantSplashDamagePct", 60);
                     c.put("plantBonusEffect", 3);

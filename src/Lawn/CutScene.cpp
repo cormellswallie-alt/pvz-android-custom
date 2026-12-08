@@ -346,11 +346,12 @@ void CutScene::PreloadResources()
 	PerfTimer aTimer;
 	aTimer.Start();
 
-	for (int aWave = 0; aWave < mBoard->mNumWaves; aWave++)
+	int aScanWaves = std::min(mBoard->mNumWaves, 200);
+	for (int aWave = 0; aWave < aScanWaves; aWave++)
 	{
 		for (int aZombieIndex = 0; aZombieIndex < MAX_ZOMBIES_IN_WAVE; aZombieIndex++)
 		{
-			ZombieType aZombieType = mBoard->mZombiesInWave[aWave][aZombieIndex];
+			ZombieType aZombieType = mBoard->GetZombieInWave(aWave, aZombieIndex);
 			if (aZombieType == ZombieType::ZOMBIE_INVALID)
 			{
 				break;
@@ -511,13 +512,13 @@ void CutScene::PlaceStreetZombies()
 	// Count previewable zombies of each type in the wave list
 	int aTotalZombieCount = 0;
 	int aZombieTypeCount[ZombieType::NUM_ZOMBIE_TYPES] = { 0 };
-	PVZP_ASSERT(mBoard->mNumWaves <= MAX_ZOMBIE_WAVES);
+	int aPreviewWaves = std::min(mBoard->mNumWaves, 200);
 
-	for (int aWave = 0; aWave < mBoard->mNumWaves; aWave++)
+	for (int aWave = 0; aWave < aPreviewWaves; aWave++)
 	{
 		for (int aZombieIndex = 0; aZombieIndex < MAX_ZOMBIES_IN_WAVE; aZombieIndex++)
 		{
-			ZombieType aZombieType = mBoard->mZombiesInWave[aWave][aZombieIndex];
+			ZombieType aZombieType = mBoard->GetZombieInWave(aWave, aZombieIndex);
 			if (aZombieType == ZombieType::ZOMBIE_INVALID)
 			{
 				break;

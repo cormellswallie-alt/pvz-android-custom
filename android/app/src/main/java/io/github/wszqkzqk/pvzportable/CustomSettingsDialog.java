@@ -551,16 +551,16 @@ public final class CustomSettingsDialog {
 
         // Card 3: Rhythm & Convenience
         LinearLayout c3 = makeCard("对局节奏与便捷功能", "调节全局倍速、自动收集与卡牌冷却", COLOR_AMBER);
-        ncGameSpeed = addNumberControl(c3, "游戏全局倍速", "范围 0.5x ~ 5.0x（实时生效）",
-                false, false, 0.5, 5.0, 0.25, "x",
-                new String[]{"0.5x", "1x", "1.5x", "2x", "3x", "4x", "5x"},
-                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0", "4.0", "5.0"}, null);
+        ncGameSpeed = addNumberControl(c3, "游戏全局倍速", "范围 0.1x ~ 500x（实时生效）",
+                false, false, 0.1, 500.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "2x", "5x", "20x", "100x", "500x"},
+                new String[]{"0.5", "1.0", "2.0", "5.0", "20.0", "100.0", "500.0"}, null);
         swAutoCollect = addSwitchRow(c3, "自动收集阳光与金币", "掉落的阳光、银币、金币与钻石自动飞入账");
         swNoCooldown = addSwitchRow(c3, "卡牌零冷却（无 CD 连续种植）", "所有植物卡槽种下后瞬间就绪");
-        ncCooldownMult = addNumberControl(c3, "全局卡牌冷却倍率", "范围 0.05x ~ 3.0x（越小冷却越快）",
-                false, false, 0.05, 3.0, 0.1, "x",
-                new String[]{"0.1x", "0.3x", "0.5x", "1x", "1.5x", "2x"},
-                new String[]{"0.1", "0.3", "0.5", "1.0", "1.5", "2.0"}, null);
+        ncCooldownMult = addNumberControl(c3, "全局卡牌冷却倍率", "范围 0.001x ~ 300x（越小冷却越快）",
+                false, false, 0.001, 300.0, 0.1, "x",
+                new String[]{"0.001x", "0.05x", "0.5x", "1x", "10x", "100x"},
+                new String[]{"0.001", "0.05", "0.5", "1.0", "10.0", "100.0"}, null);
         panel.addView(c3);
 
         return panel;
@@ -594,10 +594,10 @@ public final class CustomSettingsDialog {
             dispZLabels.add(zi != null ? ("#" + zId + " " + zi.name) : ("#" + zId));
         }
         spDispatchZombie = addSpinnerRow(cMap, "实时派遣：具体僵尸种类", dispZLabels.toArray(new String[0]));
-        ncDispatchCount = addNumberControl(cMap, "实时派遣：僵尸数量", "一次派遣 1 ~ 100 只（多只自动错开纵队进场）",
-                true, false, 1, 100, 1, "只",
-                new String[]{"1只", "3只", "5只", "10只", "20只", "50只"},
-                new String[]{"1", "3", "5", "10", "20", "50"}, null);
+        ncDispatchCount = addNumberControl(cMap, "实时派遣：僵尸数量", "一次派遣 1 ~ 10000 只（多只自动错开纵队进场）",
+                true, false, 1, 10000, 5, "只",
+                new String[]{"1只", "5只", "20只", "100只", "500只", "2000只"},
+                new String[]{"1", "5", "20", "100", "500", "2000"}, null);
         ncDispatchCount.setIntValue(5);
 
         if (isInGame) {
@@ -607,7 +607,7 @@ public final class CustomSettingsDialog {
                 int row = (rowSel <= 0) ? -1 : (rowSel - 1);
                 int zPos = clampInt(spDispatchZombie.getSelectedItemPosition(), 0, CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS.length - 1);
                 int zId = CustomConfigCatalog.SPAWNABLE_ZOMBIE_IDS[zPos];
-                int cnt = clampInt(ncDispatchCount.getIntOr(1), 1, 100);
+                int cnt = clampInt(ncDispatchCount.getIntOr(1), 1, 10000);
                 CustomConfigBridge.trySpawnZombies(row, zId, cnt);
                 CustomConfigCatalog.ZombieInfo info = CustomConfigCatalog.findZombie(zId);
                 String rowTxt = (row < 0) ? "随机路" : ("第" + (row + 1) + "路");
@@ -752,50 +752,50 @@ public final class CustomSettingsDialog {
 
         // Card 1: Sun & Economy
         LinearLayout c1 = makeCard("☀️ 阳光经济与卡槽配置", "自由掌控开局阳光、阳光上限、天降频率与卡槽数", COLOR_AMBER);
-        ncInitialSun = addNumberControl(c1, "开局初始阳光", "-1 = 跟随原版关卡，或填 0 ~ 99990（新开关卡生效）",
-                true, false, -1, 99990, 100, "",
-                new String[]{"原版(-1)", "200", "500", "1000", "2500", "9990"},
-                new String[]{"-1", "200", "500", "1000", "2500", "9990"}, null);
+        ncInitialSun = addNumberControl(c1, "开局初始阳光", "-1 = 跟随原版关卡，或填 0 ~ 10亿（新开关卡生效）",
+                true, false, -1, 1000000000.0, 100, "",
+                new String[]{"原版(-1)", "1000", "1万", "100万", "1亿", "10亿"},
+                new String[]{"-1", "1000", "10000", "1000000", "100000000", "1000000000"}, null);
         swUnlimitedSun = addSwitchRow(c1, "无限阳光（种植不扣阳光）",
                 "开启后任意植物均可直接种植且不消耗阳光，实时生效");
-        ncSunCap = addNumberControl(c1, "阳光存储上限", "原版上限 9990，最高可扩至 99990",
-                true, false, 9990, 99990, 10000, "",
-                new String[]{"9990", "25000", "50000", "99990"},
-                new String[]{"9990", "25000", "50000", "99990"}, null);
-        ncSunValuePct = addNumberControl(c1, "单颗阳光收益比例", "范围 50% ~ 1000%（200% = 每颗大阳光 50）",
-                true, false, 50, 1000, 50, "%",
-                new String[]{"50%", "100%", "150%", "200%", "400%", "1000%"},
-                new String[]{"50", "100", "150", "200", "400", "1000"}, null);
-        ncSunDropMult = addNumberControl(c1, "天降阳光间隔倍率", "越小掉得越快（0.2x = 5倍天降频率）",
-                false, false, 0.1, 3.0, 0.1, "x",
-                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
-                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
+        ncSunCap = addNumberControl(c1, "阳光存储上限", "原版上限 9990，最高可扩至 10亿",
+                true, false, 9990, 1000000000.0, 10000, "",
+                new String[]{"9990", "10万", "1000万", "1亿", "10亿"},
+                new String[]{"9990", "100000", "10000000", "100000000", "1000000000"}, null);
+        ncSunValuePct = addNumberControl(c1, "单颗阳光收益比例", "范围 10% ~ 100万%（200% = 每颗大阳光 50）",
+                true, false, 10, 1000000.0, 50, "%",
+                new String[]{"100%", "500%", "2000%", "1万%", "10万%", "100万%"},
+                new String[]{"100", "500", "2000", "10000", "100000", "1000000"}, null);
+        ncSunDropMult = addNumberControl(c1, "天降阳光间隔倍率", "范围 0.01x ~ 300x（越小掉得越快，0.01x = 100倍天降频率）",
+                false, false, 0.01, 300.0, 0.1, "x",
+                new String[]{"0.01x", "0.1x", "0.5x", "1x", "10x", "100x"},
+                new String[]{"0.01", "0.1", "0.5", "1.0", "10.0", "100.0"}, null);
         spSeedSlots = addSpinnerRow(c1, "卡槽数量覆写",
                 new String[]{"遵循原版进度", "6 槽", "7 槽", "8 槽", "9 槽", "10 槽"});
         panel.addView(c1);
 
         // Card 2: Waves & Zombie Pool
         LinearLayout c2 = makeCard("🌊 波次编排与出怪池定制", "保存后当前关卡剩余波次、密度、出怪种类立即热生效！", COLOR_CYAN);
-        ncExactWaveCount = addNumberControl(c2, "指定精确总波数", "填 0 = 按下方倍率缩放；填 1~100 = 强制本关总波数（进度条左侧同步显示 当前/总波数）",
-                true, false, 0, 100, 5, "波",
-                new String[]{"按倍率(0)", "5波", "10波", "20波", "40波", "100波"},
-                new String[]{"0", "5", "10", "20", "40", "100"}, null);
-        ncWaveCountMult = addNumberControl(c2, "波数缩放倍率", "当精确波数为 0 时生效（0.2x ~ 5.0x）",
-                false, false, 0.2, 5.0, 0.25, "x",
-                new String[]{"0.5x", "1x", "1.5x", "2x", "3x"},
-                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0"}, null);
-        ncWaveDensityMult = addNumberControl(c2, "每波僵尸密度倍率", "直接按倍数放大每波实际出怪数量（0.2x ~ 10.0x，突破原版单波 50 上限）",
-                false, false, 0.2, 10.0, 0.5, "x",
-                new String[]{"0.5x", "1x", "2x", "3x", "5x", "10x"},
-                new String[]{"0.5", "1.0", "2.0", "3.0", "5.0", "10.0"}, null);
-        ncFirstWaveDelay = addNumberControl(c2, "首波来袭延迟倍率", "0.1x = 开局几乎立刻来怪；2.0x = 双倍发育时间",
-                false, false, 0.1, 3.0, 0.2, "x",
-                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
-                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
-        ncWaveIntervalMult = addNumberControl(c2, "波次间隔时间倍率", "0.2x = 连续高压刷波；2.0x = 更长喘息间隔",
-                false, false, 0.1, 3.0, 0.2, "x",
-                new String[]{"0.2x", "0.5x", "1x", "1.5x", "2x"},
-                new String[]{"0.2", "0.5", "1.0", "1.5", "2.0"}, null);
+        ncExactWaveCount = addNumberControl(c2, "指定精确总波数", "填 0 = 按下方倍率缩放；填 1~10000 = 强制本关总波数（进度条左侧同步显示 当前/总波数）",
+                true, false, 0, 10000, 5, "波",
+                new String[]{"按倍率(0)", "10波", "50波", "200波", "1000波", "10000波"},
+                new String[]{"0", "10", "50", "200", "1000", "10000"}, null);
+        ncWaveCountMult = addNumberControl(c2, "波数缩放倍率", "当精确波数为 0 时生效（0.2x ~ 500x）",
+                false, false, 0.2, 500.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "5x", "20x", "100x", "500x"},
+                new String[]{"0.5", "1.0", "5.0", "20.0", "100.0", "500.0"}, null);
+        ncWaveDensityMult = addNumberControl(c2, "每波僵尸密度倍率", "直接按倍数放大每波实际出怪数量（0.2x ~ 1000x）",
+                false, false, 0.2, 1000.0, 0.5, "x",
+                new String[]{"1x", "5x", "20x", "100x", "500x", "1000x"},
+                new String[]{"1.0", "5.0", "20.0", "100.0", "500.0", "1000.0"}, null);
+        ncFirstWaveDelay = addNumberControl(c2, "首波来袭延迟倍率", "范围 0.01x ~ 300x（0.01x = 开局几乎立刻来怪）",
+                false, false, 0.01, 300.0, 0.2, "x",
+                new String[]{"0.01x", "0.2x", "1x", "10x", "100x"},
+                new String[]{"0.01", "0.2", "1.0", "10.0", "100.0"}, null);
+        ncWaveIntervalMult = addNumberControl(c2, "波次间隔时间倍率", "范围 0.01x ~ 300x（0.01x = 极速高压刷波）",
+                false, false, 0.01, 300.0, 0.2, "x",
+                new String[]{"0.01x", "0.2x", "1x", "10x", "100x"},
+                new String[]{"0.01", "0.2", "1.0", "10.0", "100.0"}, null);
 
         spZombiePool = addSpinnerRow(c2, "关卡出怪池模式", CustomConfigCatalog.ZOMBIE_POOL_NAMES);
         tvZombiePoolDesc = makeNoteText("");
@@ -991,33 +991,33 @@ public final class CustomSettingsDialog {
 
         LinearLayout gBase = makeCard("⚙️ 全局基础数值（已解除攻速/伤害上限与卡弹限制）",
                 "任意攻速均可流畅发射，不再出现高攻速吞弹或卡死", COLOR_ACCENT);
-        ncGlobalPlantRate = addNumberControl(gBase, "全局基础攻速倍率", "范围 0.1x ~ 100.0x（突破原版上限，平滑支持超高速连射）",
-                false, false, 0.1, 100.0, 1.0, "x",
-                new String[]{"1x", "2x", "5x", "10x", "25x", "50x", "100x"},
-                new String[]{"1.0", "2.0", "5.0", "10.0", "25.0", "50.0", "100.0"},
+        ncGlobalPlantRate = addNumberControl(gBase, "全局基础攻速倍率", "范围 0.1x ~ 10万x（平滑支持超高速连射）",
+                false, false, 0.1, 100000.0, 1.0, "x",
+                new String[]{"1x", "5x", "50x", "500x", "5000x", "10万x"},
+                new String[]{"1.0", "5.0", "50.0", "500.0", "5000.0", "100000.0"},
                 this::updateGlobalPreview);
-        ncGlobalPlantDmg = addNumberControl(gBase, "全局基础伤害倍率", "范围 0.1x ~ 100.0x",
-                false, false, 0.1, 100.0, 1.0, "x",
-                new String[]{"0.5x", "1x", "2x", "5x", "10x", "50x", "100x"},
-                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0", "50.0", "100.0"},
+        ncGlobalPlantDmg = addNumberControl(gBase, "全局基础伤害倍率", "范围 0.1x ~ 1亿x",
+                false, false, 0.1, 100000000.0, 1.0, "x",
+                new String[]{"1x", "10x", "1000x", "10万x", "1000万x", "1亿x"},
+                new String[]{"1.0", "10.0", "1000.0", "100000.0", "10000000.0", "100000000.0"},
                 this::updateGlobalPreview);
-        ncGlobalPlantHp = addNumberControl(gBase, "全局生命值倍率", "范围 0.1x ~ 100.0x（新种植物生效）",
-                false, false, 0.1, 100.0, 1.0, "x",
-                new String[]{"1x", "2x", "5x", "10x", "50x"},
-                new String[]{"1.0", "2.0", "5.0", "10.0", "50.0"}, null);
-        ncGlobalPlantCost = addNumberControl(gBase, "全局阳光花费倍率", "0 = 全部免费，最高 5.0x",
-                false, false, 0.0, 5.0, 0.25, "x",
-                new String[]{"免费(0)", "0.5x", "1x", "1.5x", "2x"},
-                new String[]{"0.0", "0.5", "1.0", "1.5", "2.0"}, null);
+        ncGlobalPlantHp = addNumberControl(gBase, "全局生命值倍率", "范围 0.1x ~ 1亿x（新种植物生效）",
+                false, false, 0.1, 100000000.0, 1.0, "x",
+                new String[]{"1x", "10x", "1000x", "10万x", "1亿x"},
+                new String[]{"1.0", "10.0", "1000.0", "100000.0", "100000000.0"}, null);
+        ncGlobalPlantCost = addNumberControl(gBase, "全局阳光花费倍率", "0 = 全部免费，最高 500x",
+                false, false, 0.0, 500.0, 0.25, "x",
+                new String[]{"免费(0)", "0.5x", "1x", "10x", "100x", "500x"},
+                new String[]{"0.0", "0.5", "1.0", "10.0", "100.0", "500.0"}, null);
         plantGlobalContainer.addView(gBase);
 
-        LinearLayout gFun = makeCard("🎮 趣味设置：自定义攻击间隔（0.01s 极速 ~ 5.0s 慢放）",
-                "直接指定植物基础攻击间隔（0 = 关闭/沿用原版与攻速倍率；最低 0.01 秒最高 5.0 秒，动态叠层仍可继续加速）", COLOR_PURPLE);
+        LinearLayout gFun = makeCard("🎮 趣味设置：自定义攻击间隔（0.0001s 极速 ~ 500s 慢放）",
+                "直接指定植物基础攻击间隔（0 = 关闭/沿用原版与攻速倍率；最低 0.0001 秒最高 500 秒，动态叠层仍可继续加速）", COLOR_PURPLE);
         ncGlobalAttackInterval = addNumberControl(gFun, "植物攻击间隔 (秒)",
-                "0 = 关闭(原版)；0.01s = 每秒100发极速弹幕，5.0s = 5秒一发慢动作趣味体验",
-                false, false, 0.0, 5.0, 0.05, "s",
-                new String[]{"原版(关)", "0.01s极速", "0.05s", "0.1s", "0.25s", "0.5s", "1.0s", "3.0s", "5.0s"},
-                new String[]{"0.0", "0.01", "0.05", "0.1", "0.25", "0.5", "1.0", "3.0", "5.0"},
+                "0 = 关闭(原版)；0.0001s = 每秒1万发极速弹幕，500s = 超慢放趣味体验",
+                false, false, 0.0, 500.0, 0.05, "s",
+                new String[]{"原版(关)", "0.0001s", "0.001s", "0.01s", "0.1s", "1s", "10s", "500s"},
+                new String[]{"0.0", "0.0001", "0.001", "0.01", "0.1", "1.0", "10.0", "500.0"},
                 this::updateGlobalPreview);
         plantGlobalContainer.addView(gFun);
 
@@ -1052,28 +1052,28 @@ public final class CustomSettingsDialog {
         globalAlgoCompoundBox = new LinearLayout(context);
         globalAlgoCompoundBox.setOrientation(LinearLayout.VERTICAL);
         ncGlobalRateScale = addNumberControl(globalAlgoCompoundBox, "每叠 1 层·攻速复利乘倍 (×N)",
-                "公式：当前值 × N（即 基础×N^层数 + 固定增量×层数）；例如 ×1.2 = 每层按当前值 +20%",
-                false, false, 1.0, 5.0, 0.05, "x",
-                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.2", "×1.35", "×1.5", "×2.0"},
-                new String[]{"1.0", "1.05", "1.1", "1.2", "1.35", "1.5", "2.0"},
+                "公式：当前值 × N（1.0 ~ 1000x）；例如 ×1.1 = 每层按当前值 +10%",
+                false, false, 1.0, 1000.0, 0.05, "x",
+                new String[]{"关(1)", "×1.1", "×1.5", "×5", "×50", "×1000"},
+                new String[]{"1.0", "1.1", "1.5", "5.0", "50.0", "1000.0"},
                 this::updateGlobalPreview);
         ncGlobalRateAdd = addNumberControl(globalAlgoCompoundBox, "每叠 1 层·攻速固定加值 (+N)",
-                "每叠 1 层额外线性增加 +N 倍攻速（不与乘倍互相放大）",
-                false, false, 0.0, 50.0, 0.1, "x",
-                new String[]{"0", "+0.1", "+0.25", "+0.5", "+1.0", "+2.0"},
-                new String[]{"0.0", "0.1", "0.25", "0.5", "1.0", "2.0"},
+                "每叠 1 层额外线性增加 +N 倍攻速（0 ~ 10万x）",
+                false, false, 0.0, 100000.0, 0.5, "x",
+                new String[]{"0", "+0.5", "+5", "+100", "+5000", "+10万"},
+                new String[]{"0.0", "0.5", "5.0", "100.0", "5000.0", "100000.0"},
                 this::updateGlobalPreview);
         ncGlobalDmgScale = addNumberControl(globalAlgoCompoundBox, "每叠 1 层·伤害复利乘倍 (×N)",
-                "公式：当前值 × N（即 基础×N^层数 + 固定增量×层数）",
-                false, false, 1.0, 5.0, 0.05, "x",
-                new String[]{"关闭(1.0)", "×1.05", "×1.1", "×1.2", "×1.35", "×1.5", "×2.0"},
-                new String[]{"1.0", "1.05", "1.1", "1.2", "1.35", "1.5", "2.0"},
+                "公式：当前值 × N（1.0 ~ 1000x）",
+                false, false, 1.0, 1000.0, 0.05, "x",
+                new String[]{"关(1)", "×1.1", "×1.5", "×5", "×50", "×1000"},
+                new String[]{"1.0", "1.1", "1.5", "5.0", "50.0", "1000.0"},
                 this::updateGlobalPreview);
         ncGlobalDmgAdd = addNumberControl(globalAlgoCompoundBox, "每叠 1 层·伤害固定加值 (+N)",
-                "每叠 1 层额外线性增加 +N 倍伤害",
-                false, false, 0.0, 500.0, 0.1, "x",
-                new String[]{"0", "+0.1", "+0.25", "+0.5", "+1.0", "+5.0"},
-                new String[]{"0.0", "0.1", "0.25", "0.5", "1.0", "5.0"},
+                "每叠 1 层额外线性增加 +N 倍伤害（0 ~ 10亿x）",
+                false, false, 0.0, 1000000000.0, 1.0, "x",
+                new String[]{"0", "+1", "+100", "+1万", "+100万", "+10亿"},
+                new String[]{"0.0", "1.0", "100.0", "10000.0", "1000000.0", "1000000000.0"},
                 this::updateGlobalPreview);
         gDyn.addView(globalAlgoCompoundBox);
 
@@ -1081,16 +1081,16 @@ public final class CustomSettingsDialog {
         globalAlgoBasePctBox = new LinearLayout(context);
         globalAlgoBasePctBox.setOrientation(LinearLayout.VERTICAL);
         ncGlobalRateBasePct = addNumberControl(globalAlgoBasePctBox, "每叠 1 层·增加原基础攻速的比例 (%)",
-                "公式：原基础值 + 层数 × (原基础值 × N%)，非当前值比例、平稳成长不指数爆炸",
-                false, false, 0.0, 1000.0, 5.0, "%",
-                new String[]{"关闭(0%)", "+5%", "+10%", "+20%", "+50%", "+100%"},
-                new String[]{"0.0", "5.0", "10.0", "20.0", "50.0", "100.0"},
+                "公式：原基础值 + 层数 × (原基础值 × N%)，范围 0 ~ 100万%",
+                false, false, 0.0, 1000000.0, 5.0, "%",
+                new String[]{"关(0%)", "+10%", "+100%", "+1000%", "+10万%"},
+                new String[]{"0.0", "10.0", "100.0", "1000.0", "100000.0"},
                 this::updateGlobalPreview);
         ncGlobalDmgBasePct = addNumberControl(globalAlgoBasePctBox, "每叠 1 层·增加原基础伤害的比例 (%)",
-                "公式：原基础值 + 层数 × (原基础值 × N%)，例如基础2x、+25% => 每层固定 +0.5x",
-                false, false, 0.0, 1000.0, 5.0, "%",
-                new String[]{"关闭(0%)", "+5%", "+10%", "+25%", "+50%", "+100%"},
-                new String[]{"0.0", "5.0", "10.0", "25.0", "50.0", "100.0"},
+                "公式：原基础值 + 层数 × (原基础值 × N%)，范围 0 ~ 1亿%",
+                false, false, 0.0, 100000000.0, 5.0, "%",
+                new String[]{"关(0%)", "+10%", "+100%", "+1万%", "+100万%", "+1亿%"},
+                new String[]{"0.0", "10.0", "100.0", "10000.0", "1000000.0", "100000000.0"},
                 this::updateGlobalPreview);
         gDyn.addView(globalAlgoBasePctBox);
 
@@ -1098,54 +1098,54 @@ public final class CustomSettingsDialog {
         globalAlgoRefPctBox = new LinearLayout(context);
         globalAlgoRefPctBox.setOrientation(LinearLayout.VERTICAL);
         ncGlobalRateRefVal = addNumberControl(globalAlgoRefPctBox, "攻速参考数值 (某个值 R)",
-                "自定义参考基数 R（0.01 ~ 10000），每层将增加 R × 比例%",
-                false, false, 0.01, 10000.0, 1.0, "",
-                new String[]{"1.0", "2.0", "5.0", "10.0", "20.0", "50.0"},
-                new String[]{"1.0", "2.0", "5.0", "10.0", "20.0", "50.0"},
+                "自定义参考基数 R（0.01 ~ 1000万），每层将增加 R × 比例%",
+                false, false, 0.01, 10000000.0, 1.0, "",
+                new String[]{"1", "10", "100", "1万", "100万", "1000万"},
+                new String[]{"1.0", "10.0", "100.0", "10000.0", "1000000.0", "10000000.0"},
                 this::updateGlobalPreview);
         ncGlobalRateRefPct = addNumberControl(globalAlgoRefPctBox, "每叠 1 层·增加攻速参考值的比例 (%)",
-                "公式：基础 + 层数 × (参考值 R × N%)，例如参考值 10、比例 15% => 每层 +1.5x",
-                false, false, 0.0, 1000.0, 5.0, "%",
-                new String[]{"关闭(0%)", "+5%", "+10%", "+15%", "+25%", "+50%"},
-                new String[]{"0.0", "5.0", "10.0", "15.0", "25.0", "50.0"},
+                "公式：基础 + 层数 × (参考值 R × N%)，范围 0 ~ 100万%",
+                false, false, 0.0, 1000000.0, 5.0, "%",
+                new String[]{"关(0%)", "+10%", "+100%", "+1万%", "+100万%"},
+                new String[]{"0.0", "10.0", "100.0", "10000.0", "1000000.0"},
                 this::updateGlobalPreview);
         ncGlobalDmgRefVal = addNumberControl(globalAlgoRefPctBox, "伤害参考数值 (某个值 R)",
-                "自定义参考基数 R（0.01 ~ 10000），每层将增加 R × 比例%",
-                false, false, 0.01, 10000.0, 1.0, "",
-                new String[]{"1.0", "5.0", "10.0", "20.0", "50.0", "100.0"},
-                new String[]{"1.0", "5.0", "10.0", "20.0", "50.0", "100.0"},
+                "自定义参考基数 R（0.01 ~ 1000亿），每层将增加 R × 比例%",
+                false, false, 0.01, 100000000000.0, 1.0, "",
+                new String[]{"1", "100", "1万", "100万", "1亿", "1000亿"},
+                new String[]{"1.0", "100.0", "10000.0", "1000000.0", "100000000.0", "100000000000.0"},
                 this::updateGlobalPreview);
         ncGlobalDmgRefPct = addNumberControl(globalAlgoRefPctBox, "每叠 1 层·增加伤害参考值的比例 (%)",
-                "公式：基础 + 层数 × (参考值 R × N%)，例如参考值 20、比例 10% => 每层 +2.0x",
-                false, false, 0.0, 1000.0, 5.0, "%",
-                new String[]{"关闭(0%)", "+5%", "+10%", "+20%", "+50%", "+100%"},
-                new String[]{"0.0", "5.0", "10.0", "20.0", "50.0", "100.0"},
+                "公式：基础 + 层数 × (参考值 R × N%)，范围 0 ~ 1亿%",
+                false, false, 0.0, 100000000.0, 5.0, "%",
+                new String[]{"关(0%)", "+10%", "+100%", "+1万%", "+100万%", "+1亿%"},
+                new String[]{"0.0", "10.0", "100.0", "10000.0", "1000000.0", "100000000.0"},
                 this::updateGlobalPreview);
         gDyn.addView(globalAlgoRefPctBox);
 
         ncGlobalMaxRate = addNumberControl(gDyn, "动态攻速成长上限",
-                "保护帧率同时允许最高 500x 极速弹幕",
-                false, false, 1.0, 500.0, 10.0, "x",
-                new String[]{"10x", "50x", "100x", "250x", "500x"},
-                new String[]{"10.0", "50.0", "100.0", "250.0", "500.0"},
+                "最高支持 100万x 动态攻速上限",
+                false, false, 1.0, 1000000.0, 10.0, "x",
+                new String[]{"100x", "1000x", "1万x", "10万x", "100万x"},
+                new String[]{"100.0", "1000.0", "10000.0", "100000.0", "1000000.0"},
                 this::updateGlobalPreview);
         ncGlobalMaxDmg = addNumberControl(gDyn, "动态伤害成长上限",
-                "最高支持 1000x 伤害叠层上限",
-                false, false, 1.0, 1000.0, 50.0, "x",
-                new String[]{"50x", "100x", "500x", "1000x"},
-                new String[]{"50.0", "100.0", "500.0", "1000.0"},
+                "最高支持 1000亿x 伤害叠层上限",
+                false, false, 1.0, 100000000000.0, 50.0, "x",
+                new String[]{"500x", "1万x", "100万x", "1亿x", "100亿x", "1000亿x"},
+                new String[]{"500.0", "10000.0", "1000000.0", "100000000.0", "10000000000.0", "100000000000.0"},
                 this::updateGlobalPreview);
         ncGlobalShotsPerStack = addNumberControl(gDyn, "每触发几次叠 1 层",
-                "击杀模式=每击杀N只；命中模式=每命中N次；攻击模式=每攻击N轮叠1层",
-                true, false, 1, 100, 1, "次",
-                new String[]{"1次", "2次", "3次", "5次", "10次"},
-                new String[]{"1", "2", "3", "5", "10"},
+                "击杀模式=每击杀N只；命中模式=每命中N次；攻击模式=每攻击N轮叠1层（1~10000）",
+                true, false, 1, 10000, 1, "次",
+                new String[]{"1次", "3次", "10次", "100次", "1000次", "10000次"},
+                new String[]{"1", "3", "10", "100", "1000", "10000"},
                 this::updateGlobalPreview);
         ncGlobalGrowthCd = addNumberControl(gDyn, "叠层冷却时间 (秒)",
-                "0 = 无冷却；命中/攻击模式在高攻速下可设 0.2~1.5s 控制成长节奏",
-                false, false, 0.0, 30.0, 0.2, "s",
-                new String[]{"无CD(0s)", "0.2s", "0.5s", "1.0s", "3.0s", "5.0s"},
-                new String[]{"0.0", "0.2", "0.5", "1.0", "3.0", "5.0"},
+                "0 = 无冷却；范围 0 ~ 3000 秒",
+                false, false, 0.0, 3000.0, 0.2, "s",
+                new String[]{"无CD(0s)", "0.5s", "2s", "10s", "60s", "3000s"},
+                new String[]{"0.0", "0.5", "2.0", "10.0", "60.0", "3000.0"},
                 this::updateGlobalPreview);
         tvGlobalPreview = makePreviewBanner();
         gDyn.addView(tvGlobalPreview);
@@ -1154,45 +1154,45 @@ public final class CustomSettingsDialog {
         LinearLayout gCombat = makeCard("💥 弹幕、穿透、暴击与特种特效",
                 "赋予所有植物多发连射、穿透尸潮、暴击、范围溅射与异常状态", COLOR_CYAN);
         ncGlobalMultishot = addNumberControl(gCombat, "单次连发子弹数",
-                "每次开火同时射出 1 ~ 10 发子弹（玉米炮最多 3 发）",
-                true, false, 1, 10, 1, "发",
-                new String[]{"1发", "2发", "3发", "5发", "8发", "10发"},
-                new String[]{"1", "2", "3", "5", "8", "10"}, null);
+                "每次开火同时射出 1 ~ 1000 发子弹",
+                true, false, 1, 1000, 1, "发",
+                new String[]{"1发", "3发", "10发", "50发", "200发", "1000发"},
+                new String[]{"1", "3", "10", "50", "200", "1000"}, null);
         ncGlobalPierce = addNumberControl(gCombat, "子弹穿透次数",
-                "0 = 原版不穿透；1~98 = 穿透 N 只僵尸；99 = 无限穿透整行",
-                true, false, 0, 99, 1, "次",
-                new String[]{"不穿透(0)", "穿1只", "穿3只", "穿5只", "无限(99)"},
-                new String[]{"0", "1", "3", "5", "99"}, null);
+                "0 = 原版不穿透；1~9998 = 穿透 N 只僵尸；9999 = 无限穿透整行",
+                true, false, 0, 9999, 1, "次",
+                new String[]{"不穿透(0)", "穿3只", "穿20只", "穿100只", "无限(9999)"},
+                new String[]{"0", "3", "20", "100", "9999"}, null);
         ncGlobalCritChance = addNumberControl(gCombat, "暴击概率",
                 "0% ~ 100% 触发暴击伤害倍率",
                 true, false, 0, 100, 10, "%",
-                new String[]{"0%", "20%", "35%", "50%", "100%"},
-                new String[]{"0", "20", "35", "50", "100"}, null);
+                new String[]{"0%", "20%", "50%", "100%"},
+                new String[]{"0", "20", "50", "100"}, null);
         ncGlobalCritMult = addNumberControl(gCombat, "暴击伤害倍率",
-                "范围 1.5x ~ 20.0x",
-                false, false, 1.5, 20.0, 0.5, "x",
-                new String[]{"2x", "3x", "5x", "10x"},
-                new String[]{"2.0", "3.0", "5.0", "10.0"}, null);
+                "范围 1.5x ~ 10万x",
+                false, false, 1.5, 100000.0, 0.5, "x",
+                new String[]{"2x", "5x", "50x", "1000x", "10万x"},
+                new String[]{"2.0", "5.0", "50.0", "1000.0", "100000.0"}, null);
         ncGlobalSplashRad = addNumberControl(gCombat, "额外溅射范围 (px)",
-                "0 = 关闭；60+ 即可溅射到相邻行僵尸",
-                true, false, 0, 200, 20, "px",
-                new String[]{"关闭(0)", "40px", "80px", "120px", "200px"},
-                new String[]{"0", "40", "80", "120", "200"}, null);
+                "0 = 关闭；800px 即可覆盖全屏，最高 20000px",
+                true, false, 0, 20000, 20, "px",
+                new String[]{"关(0)", "80px", "200px", "800px(全屏)", "20000px"},
+                new String[]{"0", "80", "200", "800", "20000"}, null);
         ncGlobalSplashPct = addNumberControl(gCombat, "额外溅射伤害比例",
-                "范围 0% ~ 100%（占主弹伤害百分比）",
-                true, false, 0, 100, 10, "%",
-                new String[]{"30%", "50%", "75%", "100%"},
-                new String[]{"30", "50", "75", "100"}, null);
+                "范围 0% ~ 10000%（占主弹伤害百分比）",
+                true, false, 0, 10000, 10, "%",
+                new String[]{"50%", "100%", "500%", "2000%", "10000%"},
+                new String[]{"50", "100", "500", "2000", "10000"}, null);
         spGlobalBonusEffect = addSpinnerRow(gCombat, "子弹附加特种特效", CustomConfigCatalog.BONUS_EFFECT_NAMES);
         plantGlobalContainer.addView(gCombat);
 
         LinearLayout gSurv = makeCard("🛡️ 植物生存自愈与阵亡亡语",
                 "强化防线续航与高能反制", COLOR_ACCENT);
         ncGlobalRegen = addNumberControl(gSurv, "每秒自动回血",
-                "0 = 关闭；最高每秒回复 5000 点生命",
-                true, false, 0, 5000, 50, "HP/s",
-                new String[]{"关闭(0)", "20", "100", "500", "2000"},
-                new String[]{"0", "20", "100", "500", "2000"}, null);
+                "0 = 关闭；最高每秒回复 100亿 点生命",
+                true, false, 0, 10000000000.0, 50, "HP/s",
+                new String[]{"关(0)", "100", "1万", "100万", "1亿", "100亿"},
+                new String[]{"0", "100", "10000", "1000000", "100000000", "10000000000"}, null);
         swGlobalExplode = addSwitchRow(gSurv, "阵亡 3×3 樱桃自爆",
                 "植物被僵尸啃死/压死时触发 3×3 范围高伤爆炸（铲子铲除不触发）");
         plantGlobalContainer.addView(gSurv);
@@ -1258,32 +1258,32 @@ public final class CustomSettingsDialog {
         plantUnitContainer.addView(unitSlot2BannerBox);
 
         LinearLayout uBase = makeCard("⚙️ 单体基础数值（留空 = 继承全局）", null, COLOR_ACCENT);
-        ncUnitPlantCost = addNumberControl(uBase, "指定阳光花费", "留空=继承，0~5000",
-                true, true, 0, 5000, 25, "",
-                new String[]{"继承", "0", "25", "50", "100", "200"},
-                new String[]{"", "0", "25", "50", "100", "200"}, null);
-        ncUnitPlantCd = addNumberControl(uBase, "指定冷却时间 (秒)", "留空=继承，0~300 秒",
-                false, true, 0.0, 300.0, 1.0, "s",
-                new String[]{"继承", "0s", "2s", "5s", "7.5s"},
-                new String[]{"", "0", "2", "5", "7.5"}, null);
-        ncUnitPlantHp = addNumberControl(uBase, "指定生命值", "留空=继承，10~999999",
-                true, true, 10, 999999, 500, "",
-                new String[]{"继承", "1000", "5000", "20000", "99999"},
-                new String[]{"", "1000", "5000", "20000", "99999"}, null);
-        ncUnitPlantRate = addNumberControl(uBase, "单体基础攻速倍率", "留空=继承全局，0.1x ~ 100x",
-                false, true, 0.1, 100.0, 1.0, "x",
-                new String[]{"继承", "2x", "5x", "10x", "30x", "100x"},
-                new String[]{"", "2.0", "5.0", "10.0", "30.0", "100.0"},
+        ncUnitPlantCost = addNumberControl(uBase, "指定阳光花费", "留空=继承，0 ~ 100万",
+                true, true, 0, 1000000.0, 25, "",
+                new String[]{"继承", "0", "50", "200", "1000", "1万", "100万"},
+                new String[]{"", "0", "50", "200", "1000", "10000", "1000000"}, null);
+        ncUnitPlantCd = addNumberControl(uBase, "指定冷却时间 (秒)", "留空=继承，0 ~ 30000 秒",
+                false, true, 0.0, 30000.0, 1.0, "s",
+                new String[]{"继承", "0s", "2s", "7.5s", "60s", "600s", "30000s"},
+                new String[]{"", "0", "2", "7.5", "60", "600", "30000"}, null);
+        ncUnitPlantHp = addNumberControl(uBase, "指定生命值", "留空=继承，10 ~ 1000亿",
+                true, true, 10, 100000000000.0, 500, "",
+                new String[]{"继承", "1万", "100万", "1亿", "100亿", "1000亿"},
+                new String[]{"", "10000", "1000000", "100000000", "10000000000", "100000000000"}, null);
+        ncUnitPlantRate = addNumberControl(uBase, "单体基础攻速倍率", "留空=继承全局，0.1x ~ 10万x",
+                false, true, 0.1, 100000.0, 1.0, "x",
+                new String[]{"继承", "1x", "5x", "50x", "500x", "5000x", "10万x"},
+                new String[]{"", "1.0", "5.0", "50.0", "500.0", "5000.0", "100000.0"},
                 this::updateUnitPreview);
-        ncUnitPlantDmg = addNumberControl(uBase, "单体基础伤害倍率", "留空=继承全局，0.1x ~ 100x",
-                false, true, 0.1, 100.0, 1.0, "x",
-                new String[]{"继承", "2x", "5x", "10x", "50x"},
-                new String[]{"", "2.0", "5.0", "10.0", "50.0"},
+        ncUnitPlantDmg = addNumberControl(uBase, "单体基础伤害倍率", "留空=继承全局，0.1x ~ 1亿x",
+                false, true, 0.1, 100000000.0, 1.0, "x",
+                new String[]{"继承", "1x", "10x", "1000x", "10万x", "1000万x", "1亿x"},
+                new String[]{"", "1.0", "10.0", "1000.0", "100000.0", "10000000.0", "100000000.0"},
                 this::updateUnitPreview);
-        ncUnitAttackInterval = addNumberControl(uBase, "🎮 趣味：单体攻击间隔 (秒)", "留空=继承全局，0=原版间隔，0.01~5.0s",
-                false, true, 0.0, 5.0, 0.05, "s",
-                new String[]{"继承", "原版(0)", "0.01s", "0.05s", "0.2s", "1.0s", "5.0s"},
-                new String[]{"", "0.0", "0.01", "0.05", "0.2", "1.0", "5.0"},
+        ncUnitAttackInterval = addNumberControl(uBase, "🎮 趣味：单体攻击间隔 (秒)", "留空=继承全局，0=原版间隔，0.0001 ~ 500s",
+                false, true, 0.0, 500.0, 0.05, "s",
+                new String[]{"继承", "原版(关)", "0.0001s", "0.001s", "0.01s", "0.1s", "1s", "10s", "500s"},
+                new String[]{"", "0.0", "0.0001", "0.001", "0.01", "0.1", "1.0", "10.0", "500.0"},
                 this::updateUnitPreview);
         plantUnitContainer.addView(uBase);
 
@@ -1309,120 +1309,120 @@ public final class CustomSettingsDialog {
 
         unitAlgoCompoundBox = new LinearLayout(context);
         unitAlgoCompoundBox.setOrientation(LinearLayout.VERTICAL);
-        ncUnitRateScale = addNumberControl(unitAlgoCompoundBox, "每层攻速复利乘倍 (×N)", "1.0~5.0，例如填 1.2 = 每层按当前值 ×1.2",
-                false, true, 1.0, 5.0, 0.05, "x",
-                new String[]{"继承", "1.0(关)", "×1.1", "×1.2", "×1.5", "×2.0"},
-                new String[]{"", "1.0", "1.1", "1.2", "1.5", "2.0"},
+        ncUnitRateScale = addNumberControl(unitAlgoCompoundBox, "每层攻速复利乘倍 (×N)", "1.0 ~ 1000x，例如填 1.1 = 每层按当前值 ×1.1",
+                false, true, 1.0, 1000.0, 0.05, "x",
+                new String[]{"继承", "关(1)", "×1.1", "×1.5", "×5", "×50", "×1000"},
+                new String[]{"", "1.0", "1.1", "1.5", "5.0", "50.0", "1000.0"},
                 this::updateUnitPreview);
-        ncUnitRateAdd = addNumberControl(unitAlgoCompoundBox, "每层攻速固定增量 (+N)", "0~50x（线性独立叠加）",
-                false, true, 0.0, 50.0, 0.1, "x",
-                new String[]{"继承", "0", "+0.2", "+0.5", "+1.0", "+3.0"},
-                new String[]{"", "0.0", "0.2", "0.5", "1.0", "3.0"},
+        ncUnitRateAdd = addNumberControl(unitAlgoCompoundBox, "每层攻速固定增量 (+N)", "0 ~ 10万x（线性独立叠加）",
+                false, true, 0.0, 100000.0, 0.5, "x",
+                new String[]{"继承", "0", "+0.5", "+5", "+100", "+5000", "+10万"},
+                new String[]{"", "0.0", "0.5", "5.0", "100.0", "5000.0", "100000.0"},
                 this::updateUnitPreview);
-        ncUnitDmgScale = addNumberControl(unitAlgoCompoundBox, "每层伤害复利乘倍 (×N)", "1.0~5.0",
-                false, true, 1.0, 5.0, 0.05, "x",
-                new String[]{"继承", "1.0(关)", "×1.1", "×1.2", "×1.5", "×2.0"},
-                new String[]{"", "1.0", "1.1", "1.2", "1.5", "2.0"},
+        ncUnitDmgScale = addNumberControl(unitAlgoCompoundBox, "每层伤害复利乘倍 (×N)", "1.0 ~ 1000x",
+                false, true, 1.0, 1000.0, 0.05, "x",
+                new String[]{"继承", "关(1)", "×1.1", "×1.5", "×5", "×50", "×1000"},
+                new String[]{"", "1.0", "1.1", "1.5", "5.0", "50.0", "1000.0"},
                 this::updateUnitPreview);
-        ncUnitDmgAdd = addNumberControl(unitAlgoCompoundBox, "每层伤害固定增量 (+N)", "0~500x（线性独立叠加）",
-                false, true, 0.0, 500.0, 0.1, "x",
-                new String[]{"继承", "0", "+0.2", "+0.5", "+2.0", "+10.0"},
-                new String[]{"", "0.0", "0.2", "0.5", "2.0", "10.0"},
+        ncUnitDmgAdd = addNumberControl(unitAlgoCompoundBox, "每层伤害固定增量 (+N)", "0 ~ 10亿x（线性独立叠加）",
+                false, true, 0.0, 1000000000.0, 1.0, "x",
+                new String[]{"继承", "0", "+1", "+100", "+1万", "+100万", "+10亿"},
+                new String[]{"", "0.0", "1.0", "100.0", "10000.0", "1000000.0", "1000000000.0"},
                 this::updateUnitPreview);
         uDyn.addView(unitAlgoCompoundBox);
 
         unitAlgoBasePctBox = new LinearLayout(context);
         unitAlgoBasePctBox.setOrientation(LinearLayout.VERTICAL);
-        ncUnitRateBasePct = addNumberControl(unitAlgoBasePctBox, "每层增加原基础攻速比例 (%)", "留空=继承，0~1000%（按原基础值而非当前值）",
-                false, true, 0.0, 1000.0, 5.0, "%",
-                new String[]{"继承", "0%", "+10%", "+20%", "+50%", "+100%"},
-                new String[]{"", "0.0", "10.0", "20.0", "50.0", "100.0"},
+        ncUnitRateBasePct = addNumberControl(unitAlgoBasePctBox, "每层增加原基础攻速比例 (%)", "留空=继承，0 ~ 100万%（按原基础值而非当前值）",
+                false, true, 0.0, 1000000.0, 5.0, "%",
+                new String[]{"继承", "关(0%)", "+10%", "+100%", "+1000%", "+10万%"},
+                new String[]{"", "0.0", "10.0", "100.0", "1000.0", "100000.0"},
                 this::updateUnitPreview);
-        ncUnitDmgBasePct = addNumberControl(unitAlgoBasePctBox, "每层增加原基础伤害比例 (%)", "留空=继承，0~1000%（按原基础值而非当前值）",
-                false, true, 0.0, 1000.0, 5.0, "%",
-                new String[]{"继承", "0%", "+10%", "+25%", "+50%", "+100%"},
-                new String[]{"", "0.0", "10.0", "25.0", "50.0", "100.0"},
+        ncUnitDmgBasePct = addNumberControl(unitAlgoBasePctBox, "每层增加原基础伤害比例 (%)", "留空=继承，0 ~ 1亿%（按原基础值而非当前值）",
+                false, true, 0.0, 100000000.0, 5.0, "%",
+                new String[]{"继承", "关(0%)", "+10%", "+100%", "+1万%", "+100万%", "+1亿%"},
+                new String[]{"", "0.0", "10.0", "100.0", "10000.0", "1000000.0", "100000000.0"},
                 this::updateUnitPreview);
         uDyn.addView(unitAlgoBasePctBox);
 
         unitAlgoRefPctBox = new LinearLayout(context);
         unitAlgoRefPctBox.setOrientation(LinearLayout.VERTICAL);
-        ncUnitRateRefVal = addNumberControl(unitAlgoRefPctBox, "攻速参考数值 (R)", "留空=继承，0.01~10000",
-                false, true, 0.01, 10000.0, 1.0, "",
-                new String[]{"继承", "1.0", "5.0", "10.0", "20.0"},
-                new String[]{"", "1.0", "5.0", "10.0", "20.0"},
+        ncUnitRateRefVal = addNumberControl(unitAlgoRefPctBox, "攻速参考数值 (R)", "留空=继承，0.01 ~ 1000万",
+                false, true, 0.01, 10000000.0, 1.0, "",
+                new String[]{"继承", "1", "10", "100", "1万", "100万", "1000万"},
+                new String[]{"", "1.0", "10.0", "100.0", "10000.0", "1000000.0", "10000000.0"},
                 this::updateUnitPreview);
-        ncUnitRateRefPct = addNumberControl(unitAlgoRefPctBox, "攻速每层增加参考值比例 (%)", "留空=继承，0~1000%",
-                false, true, 0.0, 1000.0, 5.0, "%",
-                new String[]{"继承", "0%", "+10%", "+20%", "+50%"},
-                new String[]{"", "0.0", "10.0", "20.0", "50.0"},
+        ncUnitRateRefPct = addNumberControl(unitAlgoRefPctBox, "攻速每层增加参考值比例 (%)", "留空=继承，0 ~ 100万%",
+                false, true, 0.0, 1000000.0, 5.0, "%",
+                new String[]{"继承", "关(0%)", "+10%", "+100%", "+1万%", "+100万%"},
+                new String[]{"", "0.0", "10.0", "100.0", "10000.0", "1000000.0"},
                 this::updateUnitPreview);
-        ncUnitDmgRefVal = addNumberControl(unitAlgoRefPctBox, "伤害参考数值 (R)", "留空=继承，0.01~10000",
-                false, true, 0.01, 10000.0, 1.0, "",
-                new String[]{"继承", "1.0", "5.0", "10.0", "50.0"},
-                new String[]{"", "1.0", "5.0", "10.0", "50.0"},
+        ncUnitDmgRefVal = addNumberControl(unitAlgoRefPctBox, "伤害参考数值 (R)", "留空=继承，0.01 ~ 1000亿",
+                false, true, 0.01, 100000000000.0, 1.0, "",
+                new String[]{"继承", "1", "100", "1万", "100万", "1亿", "1000亿"},
+                new String[]{"", "1.0", "100.0", "10000.0", "1000000.0", "100000000.0", "100000000000.0"},
                 this::updateUnitPreview);
-        ncUnitDmgRefPct = addNumberControl(unitAlgoRefPctBox, "伤害每层增加参考值比例 (%)", "留空=继承，0~1000%",
-                false, true, 0.0, 1000.0, 5.0, "%",
-                new String[]{"继承", "0%", "+10%", "+25%", "+50%"},
-                new String[]{"", "0.0", "10.0", "25.0", "50.0"},
+        ncUnitDmgRefPct = addNumberControl(unitAlgoRefPctBox, "伤害每层增加参考值比例 (%)", "留空=继承，0 ~ 1亿%",
+                false, true, 0.0, 100000000.0, 5.0, "%",
+                new String[]{"继承", "关(0%)", "+10%", "+100%", "+1万%", "+100万%", "+1亿%"},
+                new String[]{"", "0.0", "10.0", "100.0", "10000.0", "1000000.0", "100000000.0"},
                 this::updateUnitPreview);
         uDyn.addView(unitAlgoRefPctBox);
 
-        ncUnitMaxRate = addNumberControl(uDyn, "动态攻速上限", "1~500x",
-                false, true, 1.0, 500.0, 20.0, "x",
-                new String[]{"继承", "30x", "100x", "250x", "500x"},
-                new String[]{"", "30.0", "100.0", "250.0", "500.0"},
+        ncUnitMaxRate = addNumberControl(uDyn, "动态攻速上限", "1 ~ 100万x",
+                false, true, 1.0, 1000000.0, 10.0, "x",
+                new String[]{"继承", "100x", "1000x", "1万x", "10万x", "100万x"},
+                new String[]{"", "100.0", "1000.0", "10000.0", "100000.0", "1000000.0"},
                 this::updateUnitPreview);
-        ncUnitMaxDmg = addNumberControl(uDyn, "动态伤害上限", "1~1000x",
-                false, true, 1.0, 1000.0, 50.0, "x",
-                new String[]{"继承", "100x", "500x", "1000x"},
-                new String[]{"", "100.0", "500.0", "1000.0"},
+        ncUnitMaxDmg = addNumberControl(uDyn, "动态伤害上限", "1 ~ 1000亿x",
+                false, true, 1.0, 100000000000.0, 50.0, "x",
+                new String[]{"继承", "500x", "1万x", "100万x", "1亿x", "100亿x", "1000亿x"},
+                new String[]{"", "500.0", "10000.0", "1000000.0", "100000000.0", "10000000000.0", "100000000000.0"},
                 this::updateUnitPreview);
-        ncUnitShotsPerStack = addNumberControl(uDyn, "每触发几次叠 1 层", "留空=继承全局，1~100 次（击杀/命中/攻击）",
-                true, true, 1, 100, 1, "次",
-                new String[]{"继承", "1次", "2次", "5次", "10次"},
-                new String[]{"", "1", "2", "5", "10"},
+        ncUnitShotsPerStack = addNumberControl(uDyn, "每触发几次叠 1 层", "留空=继承全局，1 ~ 10000 次（击杀/命中/攻击）",
+                true, true, 1, 10000, 1, "次",
+                new String[]{"继承", "1次", "3次", "10次", "100次", "1000次", "10000次"},
+                new String[]{"", "1", "3", "10", "100", "1000", "10000"},
                 this::updateUnitPreview);
-        ncUnitGrowthCd = addNumberControl(uDyn, "叠层冷却时间 (秒)", "留空=继承全局，0~30 秒（0 = 无CD）",
-                false, true, 0.0, 30.0, 0.2, "s",
-                new String[]{"继承", "0s", "0.2s", "0.5s", "1.0s", "3.0s"},
-                new String[]{"", "0.0", "0.2", "0.5", "1.0", "3.0"},
+        ncUnitGrowthCd = addNumberControl(uDyn, "叠层冷却时间 (秒)", "留空=继承全局，0 ~ 3000 秒（0 = 无CD）",
+                false, true, 0.0, 3000.0, 0.2, "s",
+                new String[]{"继承", "无CD(0s)", "0.5s", "2s", "10s", "60s", "3000s"},
+                new String[]{"", "0.0", "0.5", "2.0", "10.0", "60.0", "3000.0"},
                 this::updateUnitPreview);
         tvUnitPreview = makePreviewBanner();
         uDyn.addView(tvUnitPreview);
         plantUnitContainer.addView(uDyn);
 
         LinearLayout uSpec = makeCard("💥 单体弹幕、暴击、特效与亡语（留空 = 继承全局）", null, COLOR_CYAN);
-        ncUnitMultishot = addNumberControl(uSpec, "单次连发子弹数", "1~10发",
-                true, true, 1, 10, 1, "发",
-                new String[]{"继承", "1发", "2发", "3发", "5发", "10发"},
-                new String[]{"", "1", "2", "3", "5", "10"}, null);
-        ncUnitPierce = addNumberControl(uSpec, "子弹穿透次数", "0=不穿，99=无限穿透",
-                true, true, 0, 99, 1, "次",
-                new String[]{"继承", "0", "2", "5", "无限(99)"},
-                new String[]{"", "0", "2", "5", "99"}, null);
-        ncUnitCritChance = addNumberControl(uSpec, "暴击概率 (%)", "0~100%",
+        ncUnitMultishot = addNumberControl(uSpec, "单次连发子弹数", "1 ~ 1000发",
+                true, true, 1, 1000, 1, "发",
+                new String[]{"继承", "1发", "3发", "10发", "50发", "200发", "1000发"},
+                new String[]{"", "1", "3", "10", "50", "200", "1000"}, null);
+        ncUnitPierce = addNumberControl(uSpec, "子弹穿透次数", "0=不穿，9999=无限穿透",
+                true, true, 0, 9999, 1, "次",
+                new String[]{"继承", "不穿透(0)", "穿3只", "穿20只", "穿100只", "无限(9999)"},
+                new String[]{"", "0", "3", "20", "100", "9999"}, null);
+        ncUnitCritChance = addNumberControl(uSpec, "暴击概率 (%)", "0 ~ 100%",
                 true, true, 0, 100, 10, "%",
-                new String[]{"继承", "0%", "30%", "60%", "100%"},
-                new String[]{"", "0", "30", "60", "100"}, null);
-        ncUnitCritMult = addNumberControl(uSpec, "暴击伤害倍率", "1.5~20x",
-                false, true, 1.5, 20.0, 0.5, "x",
-                new String[]{"继承", "2x", "4x", "10x"},
-                new String[]{"", "2.0", "4.0", "10.0"}, null);
-        ncUnitSplashRad = addNumberControl(uSpec, "额外溅射范围 (px)", "0~200px",
-                true, true, 0, 200, 20, "px",
-                new String[]{"继承", "0", "60px", "120px"},
-                new String[]{"", "0", "60", "120"}, null);
-        ncUnitSplashPct = addNumberControl(uSpec, "溅射伤害比例 (%)", "0~100%",
-                true, true, 0, 100, 10, "%",
-                new String[]{"继承", "50%", "80%", "100%"},
-                new String[]{"", "50", "80", "100"}, null);
+                new String[]{"继承", "0%", "20%", "50%", "100%"},
+                new String[]{"", "0", "20", "50", "100"}, null);
+        ncUnitCritMult = addNumberControl(uSpec, "暴击伤害倍率", "1.5 ~ 10万x",
+                false, true, 1.5, 100000.0, 0.5, "x",
+                new String[]{"继承", "2x", "5x", "50x", "1000x", "10万x"},
+                new String[]{"", "2.0", "5.0", "50.0", "1000.0", "100000.0"}, null);
+        ncUnitSplashRad = addNumberControl(uSpec, "额外溅射范围 (px)", "0 ~ 20000px（800px=全屏）",
+                true, true, 0, 20000, 20, "px",
+                new String[]{"继承", "关(0)", "80px", "200px", "800px(全屏)", "20000px"},
+                new String[]{"", "0", "80", "200", "800", "20000"}, null);
+        ncUnitSplashPct = addNumberControl(uSpec, "溅射伤害比例 (%)", "0 ~ 10000%",
+                true, true, 0, 10000, 10, "%",
+                new String[]{"继承", "50%", "100%", "500%", "2000%", "10000%"},
+                new String[]{"", "50", "100", "500", "2000", "10000"}, null);
         spUnitBonusEffect = addSpinnerRow(uSpec, "子弹附加特效", CustomConfigCatalog.BONUS_EFFECT_UNIT_NAMES);
-        ncUnitRegen = addNumberControl(uSpec, "每秒自动回血", "0~5000 HP/s",
-                true, true, 0, 5000, 50, "HP/s",
-                new String[]{"继承", "0", "50", "300", "1500"},
-                new String[]{"", "0", "50", "300", "1500"}, null);
+        ncUnitRegen = addNumberControl(uSpec, "每秒自动回血", "0 ~ 100亿 HP/s",
+                true, true, 0, 10000000000.0, 50, "HP/s",
+                new String[]{"继承", "关(0)", "100", "1万", "100万", "1亿", "100亿"},
+                new String[]{"", "0", "100", "10000", "1000000", "100000000", "10000000000"}, null);
         spUnitExplode = addSpinnerRow(uSpec, "阵亡 3×3 自爆", new String[]{"继承全局设置", "关闭自爆", "开启 3×3 自爆"});
 
         LinearLayout uBtnRow = new LinearLayout(context);
@@ -1469,18 +1469,18 @@ public final class CustomSettingsDialog {
         LinearLayout panel = makePanel();
 
         LinearLayout cGlobal = makeCard("🧟 僵尸全局倍率", "调整全图鉴僵尸的生命（含防具）、移速与啃咬伤害", COLOR_AMBER);
-        ncZombieHp = addNumberControl(cGlobal, "全局僵尸生命倍率", "范围 0.1x ~ 50.0x（新刷出僵尸生效）",
-                false, false, 0.1, 50.0, 0.5, "x",
-                new String[]{"0.5x", "1x", "2x", "5x", "10x", "30x"},
-                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0", "30.0"}, null);
-        ncZombieSpeed = addNumberControl(cGlobal, "全局僵尸移速倍率", "范围 0.1x ~ 6.0x",
-                false, false, 0.1, 6.0, 0.25, "x",
-                new String[]{"0.5x", "1x", "1.5x", "2x", "3x", "5x"},
-                new String[]{"0.5", "1.0", "1.5", "2.0", "3.0", "5.0"}, null);
-        ncZombieDmg = addNumberControl(cGlobal, "全局啃咬伤害倍率", "范围 0.1x ~ 50.0x",
-                false, false, 0.1, 50.0, 0.5, "x",
-                new String[]{"0.5x", "1x", "2x", "5x", "10x"},
-                new String[]{"0.5", "1.0", "2.0", "5.0", "10.0"}, null);
+        ncZombieHp = addNumberControl(cGlobal, "全局僵尸生命倍率", "范围 0.1x ~ 5亿x（新刷出僵尸生效）",
+                false, false, 0.1, 500000000.0, 0.5, "x",
+                new String[]{"0.5x", "1x", "10x", "1000x", "10万x", "1亿x", "5亿x"},
+                new String[]{"0.5", "1.0", "10.0", "1000.0", "100000.0", "100000000.0", "500000000.0"}, null);
+        ncZombieSpeed = addNumberControl(cGlobal, "全局僵尸移速倍率", "范围 0.1x ~ 600x",
+                false, false, 0.1, 600.0, 0.25, "x",
+                new String[]{"0.5x", "1x", "2x", "10x", "100x", "600x"},
+                new String[]{"0.5", "1.0", "2.0", "10.0", "100.0", "600.0"}, null);
+        ncZombieDmg = addNumberControl(cGlobal, "全局啃咬伤害倍率", "范围 0.1x ~ 10亿x",
+                false, false, 0.1, 1000000000.0, 0.5, "x",
+                new String[]{"1x", "10x", "1000x", "10万x", "1亿x", "10亿x"},
+                new String[]{"1.0", "10.0", "1000.0", "100000.0", "100000000.0", "1000000000.0"}, null);
         panel.addView(cGlobal);
 
         LinearLayout cUnit = makeCard("🎯 单体僵尸精调（33 种全支持）", "可按名称搜索并单独调整任意僵尸（留空 = 继承全局）", COLOR_CYAN);
@@ -1508,22 +1508,22 @@ public final class CustomSettingsDialog {
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
 
-        ncUnitZombieBodyHp = addNumberControl(cUnit, "指定本体生命值", "10 ~ 999999（留空=继承全局）",
-                true, true, 10, 999999, 500, "",
-                new String[]{"继承", "500", "3000", "10000", "100000"},
-                new String[]{"", "500", "3000", "10000", "100000"}, null);
-        ncUnitZombieHpMult = addNumberControl(cUnit, "单体生命/防具倍率", "0.1x ~ 50.0x",
-                false, true, 0.1, 50.0, 0.5, "x",
-                new String[]{"继承", "0.5x", "2x", "5x", "20x"},
-                new String[]{"", "0.5", "2.0", "5.0", "20.0"}, null);
-        ncUnitZombieSpeedMult = addNumberControl(cUnit, "单体移速倍率", "0.1x ~ 6.0x",
-                false, true, 0.1, 6.0, 0.25, "x",
-                new String[]{"继承", "0.5x", "1.5x", "2.5x", "4x"},
-                new String[]{"", "0.5", "1.5", "2.5", "4.0"}, null);
-        ncUnitZombieDmgMult = addNumberControl(cUnit, "单体啃咬伤害倍率", "0.1x ~ 50.0x",
-                false, true, 0.1, 50.0, 0.5, "x",
-                new String[]{"继承", "0.5x", "2x", "5x", "10x"},
-                new String[]{"", "0.5", "2.0", "5.0", "10.0"}, null);
+        ncUnitZombieBodyHp = addNumberControl(cUnit, "指定本体生命值", "10 ~ 1000亿（留空=继承全局）",
+                true, true, 10, 100000000000.0, 500, "",
+                new String[]{"继承", "1万", "100万", "1亿", "100亿", "1000亿"},
+                new String[]{"", "10000", "1000000", "100000000", "10000000000", "100000000000"}, null);
+        ncUnitZombieHpMult = addNumberControl(cUnit, "单体生命/防具倍率", "0.1x ~ 5亿x",
+                false, true, 0.1, 500000000.0, 0.5, "x",
+                new String[]{"继承", "10x", "1000x", "10万x", "1亿x"},
+                new String[]{"", "10.0", "1000.0", "100000.0", "100000000.0"}, null);
+        ncUnitZombieSpeedMult = addNumberControl(cUnit, "单体移速倍率", "0.1x ~ 600x",
+                false, true, 0.1, 600.0, 0.25, "x",
+                new String[]{"继承", "2x", "10x", "100x", "600x"},
+                new String[]{"", "2.0", "10.0", "100.0", "600.0"}, null);
+        ncUnitZombieDmgMult = addNumberControl(cUnit, "单体啃咬伤害倍率", "0.1x ~ 10亿x",
+                false, true, 0.1, 1000000000.0, 0.5, "x",
+                new String[]{"继承", "10x", "1000x", "10万x", "1亿x"},
+                new String[]{"", "10.0", "1000.0", "100000.0", "100000000.0"}, null);
 
         LinearLayout zBtnRow = new LinearLayout(context);
         zBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1562,13 +1562,17 @@ public final class CustomSettingsDialog {
             LinearLayout liveCard = makeCard("⚡ 局内即时战场控制", "无需重开，点击后立即作用于当前对局", COLOR_AMBER);
 
             LinearLayout row1 = makeRow(0, 4);
-            addLiveToolBtn(row1, "☀️ +500 阳光", 0xFF1F3B27, COLOR_AMBER, () -> {
-                boolean ok = CustomConfigBridge.tryAddSun(500);
-                Toast.makeText(context, ok ? "已增加 +500 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
-            });
-            addLiveToolBtn(row1, "☀️ +5000 阳光", 0xFF283E1E, 0xFFFFD54F, () -> {
-                boolean ok = CustomConfigBridge.tryAddSun(5000);
+            addLiveToolBtn(row1, "☀️ +5000", 0xFF1F3B27, COLOR_AMBER, () -> {
+                boolean ok = CustomConfigBridge.tryAddSun(5000L);
                 Toast.makeText(context, ok ? "已增加 +5000 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(row1, "☀️ +10万", 0xFF283E1E, 0xFFFFD54F, () -> {
+                boolean ok = CustomConfigBridge.tryAddSun(100000L);
+                Toast.makeText(context, ok ? "已增加 +10万 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
+            });
+            addLiveToolBtn(row1, "☀️ +1000万", 0xFF3A3418, 0xFFFFE082, () -> {
+                boolean ok = CustomConfigBridge.tryAddSun(10000000L);
+                Toast.makeText(context, ok ? "已增加 +1000万 阳光" : "请先进入关卡内使用", Toast.LENGTH_SHORT).show();
             });
             liveCard.addView(row1);
 
@@ -1845,7 +1849,7 @@ public final class CustomSettingsDialog {
                     copy.put("splashRadius", config.optInt("plantSplashRadius", 0));
                     copy.put("splashDamagePct", config.optInt("plantSplashDamagePct", 50));
                     copy.put("bonusEffect", config.optInt("plantBonusEffect", 0));
-                    copy.put("regenPerSec", config.optInt("plantRegenPerSec", 0));
+                    copy.put("regenPerSec", config.optLong("plantRegenPerSec", 0L));
                     copy.put("explodeOnDeath", config.optBoolean("plantExplodeOnDeath", false) ? 1 : 0);
                     copy.put("slotEnabled", 1);
                     config.put("globalPlantSlot2", copy);
@@ -1896,7 +1900,7 @@ public final class CustomSettingsDialog {
                 ncGlobalSplashRad.setIntValue(config.optInt("plantSplashRadius", 0));
                 ncGlobalSplashPct.setIntValue(config.optInt("plantSplashDamagePct", 50));
                 spGlobalBonusEffect.setSelection(clampInt(config.optInt("plantBonusEffect", 0), 0, 5));
-                ncGlobalRegen.setIntValue(config.optInt("plantRegenPerSec", 0));
+                ncGlobalRegen.setLongValue(config.optLong("plantRegenPerSec", 0L));
                 swGlobalExplode.setChecked(config.optBoolean("plantExplodeOnDeath", false));
             } else {
                 JSONObject g2 = config.optJSONObject("globalPlantSlot2");
@@ -1957,8 +1961,8 @@ public final class CustomSettingsDialog {
                 ncGlobalSplashPct.setIntValue(sp >= 0 ? sp : 50);
                 int be = g2.optInt("bonusEffect", -1);
                 spGlobalBonusEffect.setSelection(clampInt(be >= 0 ? be : 0, 0, 5));
-                int rg = g2.optInt("regenPerSec", -1);
-                ncGlobalRegen.setIntValue(rg >= 0 ? rg : 0);
+                long rg = g2.optLong("regenPerSec", -1L);
+                ncGlobalRegen.setLongValue(rg >= 0L ? rg : 0L);
                 swGlobalExplode.setChecked(g2.optInt("explodeOnDeath", 0) == 1);
             }
         } finally {
@@ -1972,7 +1976,7 @@ public final class CustomSettingsDialog {
         try {
             config.put("plantSlot2Enabled", swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked());
             double gAtkInt = ncGlobalAttackInterval.getDoubleOr(0.0);
-            double clampedAtk = gAtkInt > 0.0001 ? Math.max(0.01, Math.min(5.0, gAtkInt)) : 0.0;
+            double clampedAtk = gAtkInt > 0.00001 ? Math.max(0.0001, Math.min(500.0, gAtkInt)) : 0.0;
             if (plantActiveSlot == 0) {
                 config.put("plantCostMult", ncGlobalPlantCost.getDoubleOr(1.0));
                 config.put("plantHpMult", ncGlobalPlantHp.getDoubleOr(1.0));
@@ -2004,7 +2008,7 @@ public final class CustomSettingsDialog {
                 config.put("plantSplashRadius", ncGlobalSplashRad.getIntOr(0));
                 config.put("plantSplashDamagePct", ncGlobalSplashPct.getIntOr(50));
                 config.put("plantBonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
-                config.put("plantRegenPerSec", ncGlobalRegen.getIntOr(0));
+                config.put("plantRegenPerSec", ncGlobalRegen.getLongOr(0L));
                 config.put("plantExplodeOnDeath", swGlobalExplode.isChecked());
             } else {
                 JSONObject g2 = new JSONObject();
@@ -2013,7 +2017,7 @@ public final class CustomSettingsDialog {
                 g2.put("maxHealth", -1);
                 g2.put("damageMult", ncGlobalPlantDmg.getDoubleOr(1.0));
                 g2.put("fireRateMult", ncGlobalPlantRate.getDoubleOr(1.0));
-                g2.put("attackIntervalSec", clampedAtk > 0.0001 ? clampedAtk : -1.0);
+                g2.put("attackIntervalSec", clampedAtk > 0.00001 ? clampedAtk : -1.0);
                 g2.put("fireRateScalePerShot", ncGlobalRateScale.getDoubleOr(1.0));
                 g2.put("fireRateAddPerShot", ncGlobalRateAdd.getDoubleOr(0.0));
                 g2.put("maxFireRateMult", ncGlobalMaxRate.getDoubleOr(100.0));
@@ -2037,7 +2041,7 @@ public final class CustomSettingsDialog {
                 g2.put("splashRadius", ncGlobalSplashRad.getIntOr(0));
                 g2.put("splashDamagePct", ncGlobalSplashPct.getIntOr(50));
                 g2.put("bonusEffect", spGlobalBonusEffect.getSelectedItemPosition());
-                g2.put("regenPerSec", ncGlobalRegen.getIntOr(0));
+                g2.put("regenPerSec", ncGlobalRegen.getLongOr(0L));
                 g2.put("explodeOnDeath", swGlobalExplode.isChecked() ? 1 : 0);
                 g2.put("slotEnabled", (swGlobalSlot2Enabled != null && swGlobalSlot2Enabled.isChecked()) ? 1 : 0);
                 config.put("globalPlantSlot2", g2);
@@ -2169,10 +2173,10 @@ public final class CustomSettingsDialog {
             }
             refreshLaneConfigVisuals();
 
-            ncInitialSun.setIntValue(config.optInt("initialSun", -1));
+            ncInitialSun.setLongValue(config.optLong("initialSun", -1L));
             swUnlimitedSun.setChecked(config.optBoolean("unlimitedSun", false));
-            ncSunCap.setIntValue(config.optInt("sunCap", 9990));
-            ncSunValuePct.setIntValue(config.optInt("sunValuePercent", 100));
+            ncSunCap.setLongValue(config.optLong("sunCap", 9990L));
+            ncSunValuePct.setLongValue(config.optLong("sunValuePercent", 100L));
             ncSunDropMult.setDoubleValue(config.optDouble("sunDropIntervalMult", 1.0));
             int slots = config.optInt("seedSlotsOverride", 0);
             spSeedSlots.setSelection((slots >= 6 && slots <= 10) ? (slots - 5) : 0);
@@ -2232,7 +2236,7 @@ public final class CustomSettingsDialog {
             ncGlobalSplashRad.setIntValue(config.optInt("plantSplashRadius", 0));
             ncGlobalSplashPct.setIntValue(config.optInt("plantSplashDamagePct", 50));
             spGlobalBonusEffect.setSelection(clampInt(config.optInt("plantBonusEffect", 0), 0, 5));
-            ncGlobalRegen.setIntValue(config.optInt("plantRegenPerSec", 0));
+            ncGlobalRegen.setLongValue(config.optLong("plantRegenPerSec", 0L));
             swGlobalExplode.setChecked(config.optBoolean("plantExplodeOnDeath", false));
 
             // Tab 3 - Zombies
@@ -2293,10 +2297,10 @@ public final class CustomSettingsDialog {
             config.put("rowZombieTypes", rztOut);
             config.put("pauseZombieSpawning", swPauseZombieSpawning.isChecked());
 
-            config.put("initialSun", ncInitialSun.getIntOr(-1));
+            config.put("initialSun", ncInitialSun.getLongOr(-1L));
             config.put("unlimitedSun", swUnlimitedSun.isChecked());
-            config.put("sunCap", ncSunCap.getIntOr(9990));
-            config.put("sunValuePercent", ncSunValuePct.getIntOr(100));
+            config.put("sunCap", ncSunCap.getLongOr(9990L));
+            config.put("sunValuePercent", ncSunValuePct.getLongOr(100L));
             config.put("sunDropIntervalMult", ncSunDropMult.getDoubleOr(1.0));
             int slotPos = spSeedSlots.getSelectedItemPosition();
             config.put("seedSlotsOverride", slotPos == 0 ? 0 : (slotPos + 5));
@@ -2425,11 +2429,13 @@ public final class CustomSettingsDialog {
         if (formulaMode == 1) {
             double step = safeBase * (Math.max(0.0, basePct) / 100.0);
             double val = safeBase + step * stacks;
+            if (!Double.isFinite(val)) return safeMax;
             return Math.max(0.1, Math.min(safeMax, val));
         }
         if (formulaMode == 2) {
             double step = Math.max(0.0, refVal) * (Math.max(0.0, refPct) / 100.0);
             double val = safeBase + step * stacks;
+            if (!Double.isFinite(val)) return safeMax;
             return Math.max(0.1, Math.min(safeMax, val));
         }
         double multPart = safeBase;
@@ -2448,6 +2454,20 @@ public final class CustomSettingsDialog {
         return Math.max(0.1, Math.min(safeMax, val));
     }
 
+    private static String formatCurveMult(double v) {
+        if (!Double.isFinite(v)) return "∞";
+        if (Math.abs(v) >= 10000.0) {
+            return formatReadableCn(v);
+        }
+        if (Math.abs(v) >= 100.0) {
+            return Long.toString(Math.round(v));
+        }
+        if (Math.abs(v - Math.rint(v)) < 0.005) {
+            return Long.toString(Math.round(v));
+        }
+        return trimDecimalZeros(String.format(Locale.US, "%.2f", v));
+    }
+
     private static String formatCurveLine(String icon, String label, int formulaMode, double base,
                                           double scale, double add, double basePct, double refVal, double refPct, double max) {
         double safeBase = Math.max(0.1, base);
@@ -2458,18 +2478,18 @@ public final class CustomSettingsDialog {
             hasGrowth = basePct > 0.0001;
             double step = safeBase * (Math.max(0.0, basePct) / 100.0);
             stepDesc = String.format(Locale.US, " [每层+原基础×%s%% = +%sx]",
-                    formatNumber(basePct, false), formatNumber(step, false));
+                    formatCurveMult(basePct), formatCurveMult(step));
         } else if (formulaMode == 2) {
             hasGrowth = refVal > 0.0001 && refPct > 0.0001;
             double step = Math.max(0.0, refVal) * (Math.max(0.0, refPct) / 100.0);
             stepDesc = String.format(Locale.US, " [每层+%s×%s%% = +%sx]",
-                    formatNumber(refVal, false), formatNumber(refPct, false), formatNumber(step, false));
+                    formatCurveMult(refVal), formatCurveMult(refPct), formatCurveMult(step));
         } else {
             hasGrowth = (scale > 1.0001 || add > 0.0001);
         }
 
         if (!hasGrowth) {
-            return String.format(Locale.US, "%s %s：恒定 %.2gx（未开启动态叠层）", icon, label, safeBase);
+            return String.format(Locale.US, "%s %s：恒定 %sx（未开启动态叠层）", icon, label, formatCurveMult(safeBase));
         }
         int[] samples = {0, 1, 3, 6, 10};
         StringBuilder sb = new StringBuilder();
@@ -2478,12 +2498,13 @@ public final class CustomSettingsDialog {
             double v = computeDynamicMult(formulaMode, safeBase, scale, add, basePct, refVal, refPct, safeMax, samples[i]);
             if (i > 0) sb.append(" → ");
             if (samples[i] == 0) {
-                sb.append(String.format(Locale.US, "初始 %.2gx", v));
+                sb.append("初始 ").append(formatCurveMult(v)).append('x');
             } else {
-                sb.append(String.format(Locale.US, "%d层 %.2gx", samples[i], v));
+                sb.append(samples[i]).append("层 ").append(formatCurveMult(v)).append('x');
             }
         }
-        if (computeDynamicMult(formulaMode, safeBase, scale, add, basePct, refVal, refPct, safeMax, 10) >= safeMax - 0.01) {
+        double v10 = computeDynamicMult(formulaMode, safeBase, scale, add, basePct, refVal, refPct, safeMax, 10);
+        if (v10 >= safeMax - Math.max(0.01, safeMax * 1e-6)) {
             sb.append(" (触顶)");
         }
         return sb.toString();
@@ -2507,19 +2528,36 @@ public final class CustomSettingsDialog {
 
     private static String formatAttackIntervalLine(double attackIntervalSec, int formulaMode, double rBase,
                                                    double rScale, double rAdd, double rBasePct, double rRefVal, double rRefPct, double rMax) {
-        if (attackIntervalSec < 0.0099) {
+        if (attackIntervalSec <= 0.00001) {
             return "";
         }
-        double clamped = Math.max(0.01, Math.min(5.0, attackIntervalSec));
+        double clamped = Math.max(0.0001, Math.min(500.0, attackIntervalSec));
         double cur10 = computeDynamicMult(formulaMode, rBase, rScale, rAdd, rBasePct, rRefVal, rRefPct, rMax, 10);
         double ratio10 = Math.max(1.0, cur10 / Math.max(0.1, rBase));
-        double interval10 = Math.max(0.002, clamped / ratio10);
+        double interval10 = Math.max(0.0001, clamped / ratio10);
+        String clampedStr = (clamped < 0.01)
+                ? String.format(Locale.US, "%.4fs", clamped)
+                : (formatNumber(clamped, false) + "s");
         if (ratio10 <= 1.005) {
-            return String.format(Locale.US, "⏱️ 趣味攻击间隔：固定 %s 秒（约 %.1f 发/秒）\n",
-                    formatNumber(clamped, false), 1.0 / clamped);
+            double ratePerSec = 1.0 / clamped;
+            String rateStr;
+            if (ratePerSec >= 10000.0) {
+                rateStr = formatReadableCn(ratePerSec);
+            } else if (ratePerSec >= 100.0) {
+                rateStr = Long.toString(Math.round(ratePerSec));
+            } else if (ratePerSec < 0.1) {
+                rateStr = trimDecimalZeros(String.format(Locale.US, "%.4f", ratePerSec));
+            } else {
+                rateStr = trimDecimalZeros(String.format(Locale.US, "%.2f", ratePerSec));
+            }
+            return String.format(Locale.US, "⏱️ 趣味攻击间隔：固定 %s（约 %s 发/秒）\n",
+                    clampedStr, rateStr);
         }
-        return String.format(Locale.US, "⏱️ 趣味攻击间隔：初始 %s 秒 → 10层加速至 %.3f 秒\n",
-                formatNumber(clamped, false), interval10);
+        String interval10Str = (interval10 < 0.01)
+                ? String.format(Locale.US, "%.4fs", interval10)
+                : (trimDecimalZeros(String.format(Locale.US, "%.3f", interval10)) + "s");
+        return String.format(Locale.US, "⏱️ 趣味攻击间隔：初始 %s → 10层加速至 %s\n",
+                clampedStr, interval10Str);
     }
 
     private void updateGlobalPreview() {
@@ -2657,13 +2695,13 @@ public final class CustomSettingsDialog {
                 int se = (ov != null) ? ov.optInt("slotEnabled", -1) : -1;
                 spUnitSlot2State.setSelection(se == 0 ? 1 : (se == 1 ? 2 : 0));
             }
-            setUnitInt(ncUnitPlantCost, ov, "cost", 0);
+            setUnitLong(ncUnitPlantCost, ov, "cost", 0L);
             if (ov != null && ov.optInt("refreshTime", -1) >= 0) {
                 ncUnitPlantCd.setDoubleValue(ov.optInt("refreshTime", 0) / 100.0);
             } else {
                 ncUnitPlantCd.clear();
             }
-            setUnitInt(ncUnitPlantHp, ov, "maxHealth", 1);
+            setUnitLong(ncUnitPlantHp, ov, "maxHealth", 1L);
             setUnitDouble(ncUnitPlantDmg, ov, "damageMult", 0.01);
             setUnitDouble(ncUnitPlantRate, ov, "fireRateMult", 0.01);
             setUnitDouble(ncUnitAttackInterval, ov, "attackIntervalSec", 0.0);
@@ -2695,7 +2733,7 @@ public final class CustomSettingsDialog {
             setUnitInt(ncUnitSplashPct, ov, "splashDamagePct", 0);
             int bonus = (ov != null) ? ov.optInt("bonusEffect", -1) : -1;
             spUnitBonusEffect.setSelection(bonus >= 0 && bonus <= 5 ? (bonus + 1) : 0);
-            setUnitInt(ncUnitRegen, ov, "regenPerSec", 0);
+            setUnitLong(ncUnitRegen, ov, "regenPerSec", 0L);
             int exp = (ov != null) ? ov.optInt("explodeOnDeath", -1) : -1;
             spUnitExplode.setSelection(exp == 0 ? 1 : (exp == 1 ? 2 : 0));
         } finally {
@@ -2716,9 +2754,9 @@ public final class CustomSettingsDialog {
                 config.put(bucketKey, plants);
             }
 
-            int cost = ncUnitPlantCost.isBlank() ? -1 : ncUnitPlantCost.getIntOr(-1);
-            int refreshTime = ncUnitPlantCd.isBlank() ? -1 : (int) Math.round(ncUnitPlantCd.getDoubleOr(0) * 100.0);
-            int maxHp = ncUnitPlantHp.isBlank() ? -1 : ncUnitPlantHp.getIntOr(-1);
+            long cost = ncUnitPlantCost.isBlank() ? -1L : ncUnitPlantCost.getLongOr(-1L);
+            int refreshTime = ncUnitPlantCd.isBlank() ? -1 : clampInt((int) Math.round(ncUnitPlantCd.getDoubleOr(0.0) * 100.0), 0, 3000000);
+            long maxHp = ncUnitPlantHp.isBlank() ? -1L : ncUnitPlantHp.getLongOr(-1L);
             double dmgMult = ncUnitPlantDmg.isBlank() ? -1.0 : ncUnitPlantDmg.getDoubleOr(-1.0);
             double rateMult = ncUnitPlantRate.isBlank() ? -1.0 : ncUnitPlantRate.getDoubleOr(-1.0);
             double atkInterval;
@@ -2726,7 +2764,7 @@ public final class CustomSettingsDialog {
                 atkInterval = -1.0;
             } else {
                 double rawInt = ncUnitAttackInterval.getDoubleOr(0.0);
-                atkInterval = (rawInt > 0.0001) ? Math.max(0.01, Math.min(5.0, rawInt)) : 0.0;
+                atkInterval = (rawInt > 0.00001) ? Math.max(0.0001, Math.min(500.0, rawInt)) : 0.0;
             }
 
             double rateScale = ncUnitRateScale.isBlank() ? -1.0 : ncUnitRateScale.getDoubleOr(-1.0);
@@ -2756,7 +2794,7 @@ public final class CustomSettingsDialog {
             int splashPct = ncUnitSplashPct.isBlank() ? -1 : ncUnitSplashPct.getIntOr(-1);
             int bonusSel = spUnitBonusEffect.getSelectedItemPosition();
             int bonusEffect = bonusSel <= 0 ? -1 : (bonusSel - 1);
-            int regen = ncUnitRegen.isBlank() ? -1 : ncUnitRegen.getIntOr(-1);
+            long regen = ncUnitRegen.isBlank() ? -1L : ncUnitRegen.getLongOr(-1L);
             int expSel = spUnitExplode.getSelectedItemPosition();
             int explode = expSel == 1 ? 0 : (expSel == 2 ? 1 : -1);
             int slotEnSel = (plantActiveSlot == 1 && spUnitSlot2State != null) ? spUnitSlot2State.getSelectedItemPosition() : 0;
@@ -2927,7 +2965,7 @@ public final class CustomSettingsDialog {
         JSONObject ov = (zombies != null) ? zombies.optJSONObject(String.valueOf(info.id)) : null;
         suppressEvents = true;
         try {
-            setUnitInt(ncUnitZombieBodyHp, ov, "bodyHealth", 1);
+            setUnitLong(ncUnitZombieBodyHp, ov, "bodyHealth", 1L);
             setUnitDouble(ncUnitZombieHpMult, ov, "hpMult", 0.01);
             setUnitDouble(ncUnitZombieSpeedMult, ov, "speedMult", 0.01);
             setUnitDouble(ncUnitZombieDmgMult, ov, "damageMult", 0.01);
@@ -2945,7 +2983,7 @@ public final class CustomSettingsDialog {
                 zombies = new JSONObject();
                 config.put("zombies", zombies);
             }
-            int bodyHp = ncUnitZombieBodyHp.isBlank() ? -1 : ncUnitZombieBodyHp.getIntOr(-1);
+            long bodyHp = ncUnitZombieBodyHp.isBlank() ? -1L : ncUnitZombieBodyHp.getLongOr(-1L);
             double hpMult = ncUnitZombieHpMult.isBlank() ? -1.0 : ncUnitZombieHpMult.getDoubleOr(-1.0);
             double spdMult = ncUnitZombieSpeedMult.isBlank() ? -1.0 : ncUnitZombieSpeedMult.getDoubleOr(-1.0);
             double dmgMult = ncUnitZombieDmgMult.isBlank() ? -1.0 : ncUnitZombieDmgMult.getDoubleOr(-1.0);
@@ -3018,6 +3056,7 @@ public final class CustomSettingsDialog {
 
     private final class NumberControl {
         final EditText input;
+        final TextView magnitudeHint;
         final boolean isInteger;
         final boolean allowBlank;
         final double minVal;
@@ -3027,9 +3066,10 @@ public final class CustomSettingsDialog {
         final List<Button> chips = new ArrayList<>();
         final List<String> chipRawVals = new ArrayList<>();
 
-        NumberControl(EditText input, boolean isInteger, boolean allowBlank,
+        NumberControl(EditText input, TextView magnitudeHint, boolean isInteger, boolean allowBlank,
                       double minVal, double maxVal, double step, Runnable onChange) {
             this.input = input;
+            this.magnitudeHint = magnitudeHint;
             this.isInteger = isInteger;
             this.allowBlank = allowBlank;
             this.minVal = minVal;
@@ -3046,29 +3086,59 @@ public final class CustomSettingsDialog {
         void clear() {
             input.setText("");
             refreshChipHighlight();
+            refreshMagnitudeHint();
+        }
+
+        void setLongValue(long v) {
+            long lo = Math.round(minVal);
+            long hi = Math.round(maxVal);
+            long clamped = clampLong(v, lo, hi);
+            input.setText(Long.toString(clamped));
+            refreshChipHighlight();
+            refreshMagnitudeHint();
         }
 
         void setIntValue(int v) {
-            int clamped = (int) Math.max(minVal, Math.min(maxVal, v));
-            input.setText(String.valueOf(clamped));
-            refreshChipHighlight();
+            setLongValue(v);
         }
 
         void setDoubleValue(double v) {
+            if (Double.isNaN(v) || Double.isInfinite(v)) v = minVal;
             double clamped = Math.max(minVal, Math.min(maxVal, v));
             input.setText(formatNumber(clamped, isInteger));
             refreshChipHighlight();
+            refreshMagnitudeHint();
+        }
+
+        long getLongOr(long fallback) {
+            String s = input.getText().toString().trim();
+            if (s.isEmpty()) return fallback;
+            long lo = Math.round(minVal);
+            long hi = Math.round(maxVal);
+            if (isInteger && s.indexOf('.') < 0 && s.indexOf('e') < 0 && s.indexOf('E') < 0) {
+                try {
+                    return clampLong(Long.parseLong(s), lo, hi);
+                } catch (NumberFormatException ignored) {
+                    // Fall through to double parsing so huge numeric input clamps cleanly to hi
+                }
+            }
+            try {
+                double v = Double.parseDouble(s);
+                if (Double.isNaN(v) || Double.isInfinite(v)) return fallback;
+                double clamped = Math.max(minVal, Math.min(maxVal, v));
+                return clampLong(Math.round(clamped), lo, hi);
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
         }
 
         int getIntOr(int fallback) {
             String s = input.getText().toString().trim();
             if (s.isEmpty()) return fallback;
-            try {
-                double v = Double.parseDouble(s);
-                return (int) Math.round(Math.max(minVal, Math.min(maxVal, v)));
-            } catch (NumberFormatException e) {
-                return fallback;
-            }
+            long v = getLongOr(fallback);
+            if (v > Integer.MAX_VALUE) return Integer.MAX_VALUE;
+            if (v < Integer.MIN_VALUE) return Integer.MIN_VALUE;
+            return (int) v;
         }
 
         double getDoubleOr(double fallback) {
@@ -3076,6 +3146,7 @@ public final class CustomSettingsDialog {
             if (s.isEmpty()) return fallback;
             try {
                 double v = Double.parseDouble(s);
+                if (Double.isNaN(v) || Double.isInfinite(v)) return fallback;
                 return Math.max(minVal, Math.min(maxVal, v));
             } catch (NumberFormatException e) {
                 return fallback;
@@ -3083,20 +3154,60 @@ public final class CustomSettingsDialog {
         }
 
         void stepBy(double delta) {
+            if (Double.isNaN(delta) || Double.isInfinite(delta)) return;
             double cur = isBlank() ? Math.max(minVal, Math.min(maxVal, 1.0)) : getDoubleOr(minVal);
-            double next = Math.max(minVal, Math.min(maxVal, cur + delta));
-            // Fix floating point rounding noise
-            next = Math.round(next * 100.0) / 100.0;
+            if (Double.isNaN(cur) || Double.isInfinite(cur)) cur = minVal;
+            double effDelta = delta;
+            double absCur = Math.abs(cur);
+            if (absCur >= Math.max(1000.0, Math.abs(step) * 20.0)) {
+                double sign = delta < 0.0 ? -1.0 : 1.0;
+                effDelta = sign * Math.max(Math.abs(delta), nicePow10Step(absCur));
+            }
+            double next = cur + effDelta;
+            if (Double.isNaN(next) || Double.isInfinite(next)) {
+                next = delta < 0.0 ? minVal : maxVal;
+            }
+            next = Math.max(minVal, Math.min(maxVal, next));
+            if (isInteger) {
+                next = Math.rint(next);
+            } else if (Math.abs(next) < 1e12) {
+                next = Math.round(next * 10000.0) / 10000.0;
+            } else {
+                next = Math.rint(next);
+            }
+            next = Math.max(minVal, Math.min(maxVal, next));
             input.setText(formatNumber(next, isInteger));
             refreshChipHighlight();
+            refreshMagnitudeHint();
             if (onChange != null) onChange.run();
+        }
+
+        void refreshMagnitudeHint() {
+            if (magnitudeHint == null) return;
+            String s = input.getText().toString().trim();
+            if (s.isEmpty()) {
+                magnitudeHint.setVisibility(View.GONE);
+                return;
+            }
+            try {
+                double v = Double.parseDouble(s);
+                if (Double.isFinite(v) && Math.abs(v) >= 10000.0) {
+                    magnitudeHint.setText("≈ " + formatReadableCn(v));
+                    magnitudeHint.setVisibility(View.VISIBLE);
+                    return;
+                }
+            } catch (NumberFormatException ignored) {}
+            magnitudeHint.setVisibility(View.GONE);
         }
 
         void refreshChipHighlight() {
             String cur = input.getText().toString().trim();
             Double curNum = null;
             if (!cur.isEmpty()) {
-                try { curNum = Double.parseDouble(cur); } catch (NumberFormatException ignored) {}
+                try {
+                    double parsed = Double.parseDouble(cur);
+                    if (Double.isFinite(parsed)) curNum = parsed;
+                } catch (NumberFormatException ignored) {}
             }
             for (int i = 0; i < chips.size(); i++) {
                 String raw = chipRawVals.get(i);
@@ -3105,7 +3216,9 @@ public final class CustomSettingsDialog {
                     matched = cur.isEmpty();
                 } else if (curNum != null) {
                     try {
-                        matched = Math.abs(curNum - Double.parseDouble(raw)) < 0.005;
+                        double chipNum = Double.parseDouble(raw);
+                        matched = Double.isFinite(chipNum)
+                                && Math.abs(curNum - chipNum) <= Math.max(0.00005, Math.abs(chipNum) * 1e-6);
                     } catch (NumberFormatException e) {
                         matched = false;
                     }
@@ -3151,7 +3264,11 @@ public final class CustomSettingsDialog {
         }
         topRow.addView(labelCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Stepper + Exact Input Group
+        // Stepper + Exact Input Group + Live Chinese Magnitude Badge
+        LinearLayout rightCol = new LinearLayout(context);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        rightCol.setGravity(Gravity.END);
+
         LinearLayout stepper = new LinearLayout(context);
         stepper.setOrientation(LinearLayout.HORIZONTAL);
         stepper.setGravity(Gravity.CENTER_VERTICAL);
@@ -3161,20 +3278,22 @@ public final class CustomSettingsDialog {
         et.setTextColor(COLOR_TEXT);
         et.setHintTextColor(COLOR_MUTED);
         et.setHint(allowBlank ? "继承" : "0");
-        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxVal >= 100000000.0 ? 12.2f : 13.0f);
         et.setGravity(Gravity.CENTER);
         et.setSingleLine(true);
         int inputType = InputType.TYPE_CLASS_NUMBER;
         if (!isInteger) inputType |= InputType.TYPE_NUMBER_FLAG_DECIMAL;
         if (minVal < 0) inputType |= InputType.TYPE_NUMBER_FLAG_SIGNED;
         et.setInputType(inputType);
-        et.setPadding(dp(6), dp(4), dp(6), dp(4));
+        int hPad = maxVal >= 100000000.0 ? dp(4) : dp(6);
+        et.setPadding(hPad, dp(4), hPad, dp(4));
         et.setBackground(makeRoundRect(COLOR_INPUT_BG, COLOR_BORDER_HI, 8, 1f));
 
         Button btnPlus = makeStepButton("+");
 
+        int etWidthDp = (maxVal >= 1000000.0) ? 122 : (maxVal >= 10000.0 ? 96 : 78);
         stepper.addView(btnMinus, new LinearLayout.LayoutParams(dp(30), dp(32)));
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(dp(72), dp(32));
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(dp(etWidthDp), dp(32));
         etLp.setMargins(dp(4), 0, dp(4), 0);
         stepper.addView(et, etLp);
         stepper.addView(btnPlus, new LinearLayout.LayoutParams(dp(30), dp(32)));
@@ -3188,13 +3307,25 @@ public final class CustomSettingsDialog {
             stepper.addView(tvU);
         }
 
-        topRow.addView(stepper);
+        rightCol.addView(stepper);
+
+        TextView tvMagHint = new TextView(context);
+        tvMagHint.setTextColor(0xFF80CBC4);
+        tvMagHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        tvMagHint.setTypeface(null, Typeface.BOLD);
+        tvMagHint.setGravity(Gravity.END);
+        tvMagHint.setPadding(0, dp(2), dp(2), 0);
+        tvMagHint.setVisibility(View.GONE);
+        rightCol.addView(tvMagHint);
+
+        topRow.addView(rightCol);
         block.addView(topRow);
 
-        NumberControl nc = new NumberControl(et, isInteger, allowBlank, minVal, maxVal, step, onChange);
+        NumberControl nc = new NumberControl(et, tvMagHint, isInteger, allowBlank, minVal, maxVal, step, onChange);
         btnMinus.setOnClickListener(v -> nc.stepBy(-step));
         btnPlus.setOnClickListener(v -> nc.stepBy(step));
         et.addTextChangedListener(new SimpleTextWatcher(() -> {
+            nc.refreshMagnitudeHint();
             if (suppressEvents) return;
             nc.refreshChipHighlight();
             if (onChange != null) onChange.run();
@@ -3216,6 +3347,7 @@ public final class CustomSettingsDialog {
                 chip.setOnClickListener(v -> {
                     et.setText(val);
                     nc.refreshChipHighlight();
+                    nc.refreshMagnitudeHint();
                     if (onChange != null) onChange.run();
                 });
                 nc.chips.add(chip);
@@ -3467,10 +3599,21 @@ public final class CustomSettingsDialog {
         nc.clear();
     }
 
+    private void setUnitLong(NumberControl nc, JSONObject ov, String key, long minValid) {
+        if (ov != null && ov.has(key)) {
+            long val = ov.optLong(key, -1L);
+            if (val >= minValid) {
+                nc.setLongValue(val);
+                return;
+            }
+        }
+        nc.clear();
+    }
+
     private void setUnitDouble(NumberControl nc, JSONObject ov, String key, double minValid) {
         if (ov != null && ov.has(key)) {
             double val = ov.optDouble(key, -1.0);
-            if (val >= minValid) {
+            if (Double.isFinite(val) && val >= minValid) {
                 nc.setDoubleValue(val);
                 return;
             }
@@ -3478,14 +3621,63 @@ public final class CustomSettingsDialog {
         nc.clear();
     }
 
+    private static String trimDecimalZeros(String s) {
+        if (s.indexOf('.') >= 0) {
+            int end = s.length();
+            while (end > 0 && s.charAt(end - 1) == '0') end--;
+            if (end > 0 && s.charAt(end - 1) == '.') end--;
+            s = s.substring(0, end);
+        }
+        return "-0".equals(s) ? "0" : s;
+    }
+
     private static String formatNumber(double v, boolean isInteger) {
-        if (isInteger) return String.valueOf((int) Math.round(v));
-        if (Math.abs(v - Math.round(v)) < 0.005) {
+        if (!Double.isFinite(v)) return "0";
+        if (isInteger) return Long.toString(Math.round(v));
+        double abs = Math.abs(v);
+        if (abs < 1e-9) return "0";
+        if (abs >= 1e7) {
+            if (Math.abs(v - Math.rint(v)) < 1e-4) {
+                return String.format(Locale.US, "%.0f", v);
+            }
+            return trimDecimalZeros(String.format(Locale.US, "%.2f", v));
+        }
+        if (abs < 0.1) {
+            return trimDecimalZeros(String.format(Locale.US, "%.4f", v));
+        }
+        if (Math.abs(v - Math.rint(v)) < 0.0005) {
+            if (abs >= 1000.0) {
+                return String.format(Locale.US, "%.0f", v);
+            }
             return String.format(Locale.US, "%.1f", v);
         }
-        String s = String.format(Locale.US, "%.2f", v);
-        if (s.endsWith("0")) s = s.substring(0, s.length() - 1);
-        return s;
+        return trimDecimalZeros(String.format(Locale.US, "%.4f", v));
+    }
+
+    private static String formatReadableCn(double v) {
+        if (!Double.isFinite(v)) return "0";
+        String sign = v < 0.0 ? "-" : "";
+        double abs = Math.abs(v);
+        if (abs >= 1e12) {
+            return sign + trimDecimalZeros(String.format(Locale.US, "%.2f", abs / 1e12)) + "万亿";
+        }
+        if (abs >= 1e8) {
+            return sign + trimDecimalZeros(String.format(Locale.US, "%.2f", abs / 1e8)) + "亿";
+        }
+        if (abs >= 1e4) {
+            return sign + trimDecimalZeros(String.format(Locale.US, "%.2f", abs / 1e4)) + "万";
+        }
+        if (Math.abs(abs - Math.rint(abs)) < 0.005) {
+            return sign + Long.toString(Math.round(abs));
+        }
+        return sign + trimDecimalZeros(String.format(Locale.US, "%.2f", abs));
+    }
+
+    private static double nicePow10Step(double cur) {
+        double a = Math.abs(cur);
+        if (!Double.isFinite(a) || a < 10.0) return 1.0;
+        double exp = Math.floor(Math.log10(a / 10.0));
+        return Math.pow(10.0, exp);
     }
 
     private GradientDrawable makeRoundRect(int fillColor, int strokeColor, int radiusDp, float strokeDp) {
@@ -3503,6 +3695,10 @@ public final class CustomSettingsDialog {
     }
 
     private static int clampInt(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    private static long clampLong(long v, long lo, long hi) {
         return Math.max(lo, Math.min(hi, v));
     }
 

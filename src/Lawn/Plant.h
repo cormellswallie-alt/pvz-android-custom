@@ -172,8 +172,8 @@ public:
 	int32_t                 mFrameLength;
 	int32_t                 mNumFrames;
 	PlantState              mState;
-	int32_t                 mPlantHealth;
-	int32_t                 mPlantMaxHealth;
+	int64_t                 mPlantHealth;
+	int64_t                 mPlantMaxHealth;
 	int32_t                 mSubclass;
 	int32_t                 mDisappearCountdown;
 	int32_t                 mDoSpecialCountdown;
@@ -215,8 +215,9 @@ public:
 
 	// Transient runtime state for custom high-speed firing & dynamic scaling (not serialized in .v4 saves)
 	int32_t                 mCustomShotCount = 0;       // Growth stack count
-	float                   mCustomFireAccum = 0.0f;
-	float                   mCustomRegenAccum = 0.0f;
+	double                  mCustomFireAccum = 0.0;
+	double                  mCustomRegenAccum = 0.0;
+	double                  mCustomBurstDmgScale = 1.0; // Tick-only DPS compression when rate exceeds per-tick bullet cap
 	float                   mCustomCycleAccum = 0.0f;   // Fractional attack volley accumulator (so multi-shot plants count 1 volley/cycle)
 	int32_t                 mCustomVolleyCounter = 0;   // Completed volleys toward shotsPerStack
 	int32_t                 mCustomGrowthCooldown = 0;  // Ticks until next growth stack allowed (Slot 1)
@@ -264,7 +265,7 @@ public:
 	static bool  IsUpgrade(SeedType theSeedtype);
 	void                    UpdateAbilities();
 	void                    Squish();
-	void                    DoRowAreaDamage(int theDamage, unsigned int theDamageFlags);
+	void                    DoRowAreaDamage(int64_t theDamage, unsigned int theDamageFlags);
 	int                     GetDamageRangeFlags(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
 	Rect                    GetPlantRect();
 	Rect                    GetPlantAttackRect(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
