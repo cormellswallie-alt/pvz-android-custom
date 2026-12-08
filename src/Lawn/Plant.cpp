@@ -4680,86 +4680,110 @@ void Plant::DrawCustomStackHud(Graphics* g, float theOffsetX, float theOffsetY)
 	if (!Sexy::FONT_PICO129)
 		return;
 
-	PvzCustom::EffectivePlantAdvancedStats aSlot1 = PvzCustom::GetEffectivePlantSlotStats(mSeedType, 0, nullptr);
-	bool aSlot2Active = false;
-	PvzCustom::EffectivePlantAdvancedStats aSlot2 = PvzCustom::GetEffectivePlantSlotStats(mSeedType, 1, &aSlot2Active);
-	bool aHasGrowth1 = PvzCustom::HasEffectivePlantGrowth(aSlot1);
-	bool aHasGrowth2 = aSlot2Active && PvzCustom::HasEffectivePlantGrowth(aSlot2);
-	bool aHasStacks = (mCustomShotCount > 0 || mCustomShotCount2 > 0);
-	bool aIsCombatPlant = (mSubclass == PlantSubClass::SUBCLASS_SHOOTER) || IsSpiky() || (mSeedType == SeedType::SEED_CHOMPER);
+	const uint32_t aCurRev = PvzCustom::GetActiveConfigRevision();
+	if (mHudCacheConfigRev != aCurRev ||
+		mHudCacheShot1 != mCustomShotCount ||
+		mHudCacheShot2 != mCustomShotCount2 ||
+		mHudCacheLaunchRate != mLaunchRate)
+	{
+		mHudCacheConfigRev = aCurRev;
+		mHudCacheShot1 = mCustomShotCount;
+		mHudCacheShot2 = mCustomShotCount2;
+		mHudCacheLaunchRate = mLaunchRate;
+		mHudCacheLineCount = 0;
+		mHudCacheVisible = 0;
+		mHudCacheBoxW = 0;
 
-	if (!aHasStacks && !(aIsCombatPlant && (aHasGrowth1 || aHasGrowth2)))
+		PvzCustom::EffectivePlantAdvancedStats aSlot1 = PvzCustom::GetEffectivePlantSlotStats(mSeedType, 0, nullptr);
+		bool aSlot2Active = false;
+		PvzCustom::EffectivePlantAdvancedStats aSlot2 = PvzCustom::GetEffectivePlantSlotStats(mSeedType, 1, &aSlot2Active);
+		bool aHasGrowth1 = PvzCustom::HasEffectivePlantGrowth(aSlot1);
+		bool aHasGrowth2 = aSlot2Active && PvzCustom::HasEffectivePlantGrowth(aSlot2);
+		bool aHasStacks = (mCustomShotCount > 0 || mCustomShotCount2 > 0);
+		bool aIsCombatPlant = (mSubclass == PlantSubClass::SUBCLASS_SHOOTER) || IsSpiky() || (mSeedType == SeedType::SEED_CHOMPER);
+		mHudCacheHasStacks = aHasStacks ? 1 : 0;
+
+		if (!aHasStacks && !(aIsCombatPlant && (aHasGrowth1 || aHasGrowth2)))
+			return;
+
+		bool aIsCustomInterval = false;
+		double aCurRate = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
+		double aCurIntervalTicks = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, std::max(1, mLaunchRate), mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
+		double aCurDmg = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, false, nullptr, mCustomShotCount2);
+
+		auto pushLine = [&](const std::string& text, const Color& col) {
+			if (mHudCacheLineCount >= 3) return;
+			int idx = mHudCacheLineCount++;
+			std::snprintf(mHudCacheText[idx], sizeof(mHudCacheText[idx]), "%s", text.c_str());
+			mHudCacheColor[idx] = (static_cast<uint32_t>(col.mAlpha) << 24)
+				| (static_cast<uint32_t>(col.mRed) << 16)
+				| (static_cast<uint32_t>(col.mGreen) << 8)
+				| static_cast<uint32_t>(col.mBlue);
+		};
+
+		// Line 1: Stack count
+		{
+			std::string s1 = PvzCustom::FormatCompactInt64(mCustomShotCount);
+			std::string s2 = PvzCustom::FormatCompactInt64(mCustomShotCount2);
+			std::string aStackStr;
+			if (aHasGrowth1 && aHasGrowth2)
+				aStackStr = "L" + s1 + "+" + s2;
+			else if (aHasGrowth2 && !aHasGrowth1)
+				aStackStr = "L" + s2;
+			else if (mCustomShotCount2 > 0)
+				aStackStr = "L" + s1 + "+" + s2;
+			else
+				aStackStr = "L" + s1;
+			pushLine(aStackStr, aHasStacks ? Color(255, 226, 92) : Color(190, 225, 200));
+		}
+
+		// Line 2: Live fire-rate multiplier or custom attack interval
+		if (aIsCustomInterval)
+		{
+			char buf[32];
+			double aSec = aCurIntervalTicks / 100.0;
+			if (aSec >= 100.0)
+				std::snprintf(buf, sizeof(buf), "%.0fs", aSec);
+			else if (aSec >= 1.0)
+				std::snprintf(buf, sizeof(buf), "%.1fs", aSec);
+			else if (aSec >= 0.01)
+				std::snprintf(buf, sizeof(buf), "%.2fs", aSec);
+			else
+				std::snprintf(buf, sizeof(buf), "%.4fs", aSec);
+			pushLine(std::string(buf), Color(96, 238, 255));
+		}
+		else if (std::abs(aCurRate - 1.0) > 0.005 || aHasStacks)
+		{
+			pushLine("F" + PvzCustom::FormatCompactDouble(aCurRate) + "x", Color(96, 238, 255));
+		}
+
+		// Line 3: Live damage multiplier
+		if (std::abs(aCurDmg - 1.0) > 0.005 || aHasStacks)
+		{
+			pushLine("D" + PvzCustom::FormatCompactDouble(aCurDmg) + "x", Color(255, 148, 96));
+		}
+
+		int aMaxTextW = 0;
+		for (int i = 0; i < mHudCacheLineCount; ++i)
+		{
+			int w = Sexy::FONT_PICO129->StringWidth(mHudCacheText[i]);
+			if (w > aMaxTextW) aMaxTextW = w;
+		}
+		mHudCacheBoxW = aMaxTextW + 6;
+		mHudCacheVisible = (mHudCacheLineCount > 0) ? 1 : 0;
+	}
+
+	if (!mHudCacheVisible || mHudCacheLineCount == 0)
 		return;
-
-	bool aIsCustomInterval = false;
-	double aCurRate = PvzCustom::GetEffectivePlantFireRateMultiplier(mSeedType, mCustomShotCount, mCustomShotCount2);
-	double aCurIntervalTicks = PvzCustom::GetEffectivePlantAttackIntervalTicks(mSeedType, std::max(1, mLaunchRate), mCustomShotCount, &aIsCustomInterval, mCustomShotCount2);
-	double aCurDmg = PvzCustom::GetEffectivePlantDamageMultiplier(mSeedType, mCustomShotCount, false, nullptr, mCustomShotCount2);
-
-	struct HudLine {
-		std::string text;
-		Color color;
-	};
-	HudLine aLines[3];
-	int aLineCount = 0;
-
-	// Line 1: Stack count (L12 or L12+4 when dual configs both stack)
-	{
-		std::string s1 = PvzCustom::FormatCompactInt64(mCustomShotCount);
-		std::string s2 = PvzCustom::FormatCompactInt64(mCustomShotCount2);
-		std::string aStackStr;
-		if (aHasGrowth1 && aHasGrowth2)
-			aStackStr = "L" + s1 + "+" + s2;
-		else if (aHasGrowth2 && !aHasGrowth1)
-			aStackStr = "L" + s2;
-		else if (mCustomShotCount2 > 0)
-			aStackStr = "L" + s1 + "+" + s2;
-		else
-			aStackStr = "L" + s1;
-		aLines[aLineCount++] = { aStackStr, aHasStacks ? Color(255, 226, 92) : Color(190, 225, 200) };
-	}
-
-	// Line 2: Live fire-rate multiplier or custom attack interval
-	if (aIsCustomInterval)
-	{
-		char buf[32];
-		double aSec = aCurIntervalTicks / 100.0;
-		if (aSec >= 100.0)
-			std::snprintf(buf, sizeof(buf), "%.0fs", aSec);
-		else if (aSec >= 1.0)
-			std::snprintf(buf, sizeof(buf), "%.1fs", aSec);
-		else if (aSec >= 0.01)
-			std::snprintf(buf, sizeof(buf), "%.2fs", aSec);
-		else
-			std::snprintf(buf, sizeof(buf), "%.4fs", aSec);
-		aLines[aLineCount++] = { std::string(buf), Color(96, 238, 255) };
-	}
-	else if (std::abs(aCurRate - 1.0) > 0.005 || aHasStacks)
-	{
-		aLines[aLineCount++] = { "F" + PvzCustom::FormatCompactDouble(aCurRate) + "x", Color(96, 238, 255) };
-	}
-
-	// Line 3: Live damage multiplier
-	if (std::abs(aCurDmg - 1.0) > 0.005 || aHasStacks)
-	{
-		aLines[aLineCount++] = { "D" + PvzCustom::FormatCompactDouble(aCurDmg) + "x", Color(255, 148, 96) };
-	}
 
 	Graphics aHudG(*g);
 	aHudG.SetFont(Sexy::FONT_PICO129);
 	aHudG.SetColorizeImages(false);
 	aHudG.SetDrawMode(Graphics::DRAWMODE_NORMAL);
 
-	int aMaxTextW = 0;
-	for (int i = 0; i < aLineCount; ++i)
-	{
-		int w = Sexy::FONT_PICO129->StringWidth(aLines[i].text);
-		if (w > aMaxTextW) aMaxTextW = w;
-	}
-
-	int aBoxW = aMaxTextW + 6;
+	int aBoxW = mHudCacheBoxW;
 	int aLineH = 10;
-	int aBoxH = aLineCount * aLineH + 4;
+	int aBoxH = mHudCacheLineCount * aLineH + 4;
 
 	// Position directly behind (rear-left of) the plant so numbers stay crisp without blocking bullets
 	int aBoxX = static_cast<int>(theOffsetX) - 10;
@@ -4769,17 +4793,18 @@ void Plant::DrawCustomStackHud(Graphics* g, float theOffsetX, float theOffsetY)
 
 	aHudG.SetColor(Color(8, 18, 12, 185));
 	aHudG.FillRect(aBoxX, aBoxY, aBoxW, aBoxH);
-	aHudG.SetColor(aHasStacks ? Color(255, 200, 72, 195) : Color(95, 175, 125, 155));
+	aHudG.SetColor(mHudCacheHasStacks ? Color(255, 200, 72, 195) : Color(95, 175, 125, 155));
 	aHudG.DrawRect(aBoxX, aBoxY, aBoxW, aBoxH);
 
-	for (int i = 0; i < aLineCount; ++i)
+	for (int i = 0; i < mHudCacheLineCount; ++i)
 	{
 		int tx = aBoxX + 3;
 		int ty = aBoxY + 10 + i * aLineH;
 		aHudG.SetColor(Color(0, 0, 0, 210));
-		aHudG.DrawString(aLines[i].text, tx + 1, ty + 1);
-		aHudG.SetColor(aLines[i].color);
-		aHudG.DrawString(aLines[i].text, tx, ty);
+		aHudG.DrawString(mHudCacheText[i], tx + 1, ty + 1);
+		uint32_t c = mHudCacheColor[i];
+		aHudG.SetColor(Color((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, (c >> 24) & 0xFF));
+		aHudG.DrawString(mHudCacheText[i], tx, ty);
 	}
 }
 

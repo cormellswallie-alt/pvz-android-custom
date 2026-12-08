@@ -85,6 +85,11 @@ public:
 	float                   mCustomOriginX = -1.0f;
 	ZombieID                mCustomLastHitZombie = ZombieID::ZOMBIEID_NULL;
 	PlantID                 mCustomSourcePlantID = PlantID::PLANTID_NULL;
+	float                   mPrevPosX = 0.0f;
+	float                   mPrevPosY = 0.0f;
+	float                   mPrevPosZ = 0.0f;
+	float                   mPrevRotation = 0.0f;
+	bool                    mHasPrevPos = false;
 
 public:
 	Projectile();

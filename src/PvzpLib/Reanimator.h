@@ -225,6 +225,7 @@ public:
 	void                            GetCurrentTransform(int theTrackIndex, ReanimatorTransform* theTransformCurrent, ReanimatorFrameTime* theFrameTime = nullptr);
 	void                            GetTransformAtTime(int theTrackIndex, ReanimatorTransform* theTransform, ReanimatorFrameTime* theFrameTime);
 	void                            GetFrameTime(ReanimatorFrameTime* theFrameTime);
+	void                            GetFrameTimeAt(float theAnimTime, ReanimatorFrameTime* theFrameTime);
 	int                             FindTrackIndex(const char* theTrackName);
 	void                            AttachToAnotherReanimation(Reanimation* theAttachReanim, const char* theTrackName);
 	void                            GetAttachmentOverlayMatrix(int theTrackIndex, SexyTransform2D& theOverlayMatrix);

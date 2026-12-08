@@ -79,6 +79,10 @@ struct GLVertex
 	uint32_t color;
 	float tu;
 	float tv;
+	float uvMinU;
+	float uvMinV;
+	float uvMaxU;
+	float uvMaxV;
 };
 
 struct VertexList
@@ -168,8 +172,8 @@ public:
 	void CreateTextureDimensions(MemoryImage *theImage);
 	void CreateTextures(MemoryImage *theImage);
 	void CheckCreateTextures(MemoryImage *theImage);
-	GLuint& GetTexture(int x, int y, int &width, int &height, float &u1, float &v1, float &u2, float &v2, float *uvBounds);
-	GLuint& GetTextureF(float x, float y, float &width, float &height, float &u1, float &v1, float &u2, float &v2, float *uvBounds);
+	GLuint& GetTexture(int x, int y, int &width, int &height, float &u1, float &v1, float &u2, float &v2, float *uvBounds, int *outTexW = nullptr, int *outTexH = nullptr);
+	GLuint& GetTextureF(float x, float y, float &width, float &height, float &u1, float &v1, float &u2, float &v2, float *uvBounds, int *outTexW = nullptr, int *outTexH = nullptr);
 
 	void Blt(float theX, float theY, const Rect& theSrcRect, const Color& theColor);
 	void BltTransformed(const SexyMatrix3 &theTrans, const Rect& theSrcRect, const Color& theColor, const Rect *theClipRect = nullptr, float theX = 0, float theY = 0, bool center = false);
@@ -218,6 +222,7 @@ public:
 
 	GLImage*				GetScreenImage();
 	void					UpdateViewport();
+	void					RefreshSharpnessState();
 	bool					Init();
 	bool					Redraw(Rect* theClipRect = nullptr);
 	void					SetVideoOnlyDraw(bool videoOnly);

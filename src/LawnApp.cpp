@@ -27,6 +27,7 @@
 #include "LawnApp.h"
 #include "FileSystem.h"
 #include "Resources.h"
+#include "graphics/Font.h"
 #include "Lawn/LawnCommon.h"
 #include "Lawn/Board.h"
 #include "Lawn/Plant.h"
@@ -1566,6 +1567,16 @@ void LawnApp::UpdateFrames()
 		mWidgetManager->MarkAllDirty();
 	}
 
+	if (PvzCustom::ConsumePendingFramePacingRefresh())
+	{
+		ApplySwapInterval();
+		mNextRenderTimeNS = 0;
+		if (mGLInterface)
+			mGLInterface->RefreshSharpnessState();
+		if (mWidgetManager)
+			mWidgetManager->MarkAllDirty();
+	}
+
 	if (mBoard && (mGameScene == GameScenes::SCENE_PLAYING || mGameScene == GameScenes::SCENE_LEVEL_INTRO))
 	{
 		if (PvzCustom::ConsumePendingRestartLevel())
@@ -1703,6 +1714,9 @@ void LawnApp::UpdateFrames()
 		sCustomSpeedAccum = 0.0;
 	}
 
+	const int aTargetFpsBudget = PvzCustom::GetEffectiveTargetFps();
+	const int64_t aBurstBudgetMs = (aTargetFpsBudget == 0 || aTargetFpsBudget >= 120) ? 6
+		: (aTargetFpsBudget >= 90 ? 8 : 12);
 	auto aFrameStart = (aUpdateCount > 1) ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 	for (int i = 0; i < aUpdateCount; i++)
 	{
@@ -1710,7 +1724,7 @@ void LawnApp::UpdateFrames()
 		{
 			auto aElapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
 				std::chrono::steady_clock::now() - aFrameStart).count();
-			if (aElapsedMs >= 26)
+			if (aElapsedMs >= aBurstBudgetMs)
 				break;
 		}
 		mAppCounter++;
@@ -1737,6 +1751,49 @@ void LawnApp::ToggleSlowMo()
 	gSlowMoCounter = 0;
 	gSlowMo = !gSlowMo;
 	gFastMo = false;
+}
+
+bool LawnApp::IsGameplayPaused() const
+{
+	return mPaused || (mBoard && mBoard->mPaused);
+}
+
+void LawnApp::DrawDebugOverlay(Graphics* g)
+{
+	if (!g || !PvzCustom::IsShowFpsOverlayEnabled() || !Sexy::FONT_PICO129)
+		return;
+
+	double aFps = PvzCustom::GetLiveFps();
+	double aFrameMs = PvzCustom::GetLiveFrameMs();
+	char aBuf[40];
+	if (aFps >= 0.5)
+		std::snprintf(aBuf, sizeof(aBuf), "%.0f FPS  %.1fms", aFps, aFrameMs);
+	else
+		std::snprintf(aBuf, sizeof(aBuf), "-- FPS");
+
+	Graphics aHudG(*g);
+	aHudG.SetFont(Sexy::FONT_PICO129);
+	aHudG.SetColorizeImages(false);
+	aHudG.SetDrawMode(Graphics::DRAWMODE_NORMAL);
+
+	int aTextW = Sexy::FONT_PICO129->StringWidth(aBuf);
+	int aBoxW = aTextW + 10;
+	int aBoxH = 14;
+	// Bottom-left during active play (never blocks SeedBank/Shovel/ProgressMeter); top-left on menus
+	int aBoxX = 5;
+	int aBoxY = (mBoard && mGameScene == GameScenes::SCENE_PLAYING) ? (BOARD_HEIGHT - aBoxH - 4) : 4;
+
+	Color aTextColor = (aFps >= 85.0) ? Color(96, 255, 148)
+		: ((aFps >= 55.0) ? Color(110, 232, 255) : Color(255, 198, 72));
+
+	aHudG.SetColor(Color(8, 14, 18, 175));
+	aHudG.FillRect(aBoxX, aBoxY, aBoxW, aBoxH);
+	aHudG.SetColor(Color(aTextColor.mRed, aTextColor.mGreen, aTextColor.mBlue, 165));
+	aHudG.DrawRect(aBoxX, aBoxY, aBoxW, aBoxH);
+	aHudG.SetColor(Color(0, 0, 0, 210));
+	aHudG.DrawString(aBuf, aBoxX + 6, aBoxY + 11);
+	aHudG.SetColor(aTextColor);
+	aHudG.DrawString(aBuf, aBoxX + 5, aBoxY + 10);
 }
 
 void LawnApp::ToggleFastMo()

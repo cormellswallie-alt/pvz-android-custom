@@ -53,6 +53,9 @@ void Coin::CoinInitialize(int theX, int theY, CoinType theCoinType, CoinMotion t
 {
 	mPosX = theX;
 	mPosY = theY;
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mHasPrevPos = false;
 	mType = theCoinType;
 	mCollectionDistance = 0.0f;
 	mDead = false;
@@ -737,6 +740,10 @@ void Coin::Update()
 		return;
 	}
 
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mHasPrevPos = true;
+
 	if (mFadeCount != 0)
 	{
 		UpdateFade();
@@ -804,6 +811,23 @@ SeedType Coin::GetFinalSeedPacketType()
 
 void Coin::Draw(Graphics* g)
 {
+	struct ScopedTransShift {
+		Graphics* g; float ox, oy;
+		~ScopedTransShift() { g->mTransX = ox; g->mTransY = oy; }
+	} aTransGuard{ g, g->mTransX, g->mTransY };
+
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = mPosY - mPrevPosY;
+		if (std::abs(dx) < 140.0f && std::abs(dy) < 140.0f)
+		{
+			float aBack = 1.0f - PvzCustom::GetRenderInterpolationAlpha();
+			g->mTransX -= dx * aBack;
+			g->mTransY -= dy * aBack;
+		}
+	}
+
 	g->SetColor(GetColor());
 	if (mType == CoinType::COIN_DIAMOND)
 	{

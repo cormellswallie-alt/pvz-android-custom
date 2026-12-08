@@ -41,7 +41,13 @@ std::vector<PendingZombieSpawn> gPendingZombieSpawns;
 std::atomic<bool> gPendingHealAllPlants{false};
 std::atomic<bool> gPendingRestartLevel{false};
 std::atomic<bool> gPendingViewportRefresh{false};
+std::atomic<bool> gPendingFramePacingRefresh{false};
 std::atomic<bool> gPendingLevelRulesRefresh{false};
+
+float gRenderInterpAlpha = 1.0f;
+bool gRenderInterpActive = false;
+double gLiveFps = 0.0;
+double gLiveFrameMs = 0.0;
 
 inline int64_t SafeRoundI64(double v, int64_t lo, int64_t hi)
 {
@@ -314,6 +320,12 @@ void ClampPlantOverride(PlantStatOverride& p)
 
 void ClampConfig(CustomGameplayConfig& c)
 {
+	c.displayScaleMode = std::clamp(c.displayScaleMode, 0, 3);
+	c.stretchFullscreen = (c.displayScaleMode == 3);
+	c.renderSharpness = std::clamp(c.renderSharpness, 0, 3);
+	if (c.targetFps != 0)
+		c.targetFps = std::clamp(c.targetFps, 30, 1000);
+	c.vsyncMode = std::clamp(c.vsyncMode, 0, 2);
 	c.gameplayMode = std::clamp(c.gameplayMode, 0, 4);
 	if (c.initialSun != -1)
 		c.initialSun = std::clamp<int64_t>(c.initialSun, 0, MAX_SUN_VALUE);
@@ -480,6 +492,10 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		return true;
 	}
 
+	bool hasDisplayScaleModeKey = false;
+	bool hasStretchFullscreenKey = false;
+	bool legacyStretchVal = true;
+
 	while (true)
 	{
 		std::string key;
@@ -490,7 +506,13 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		double dVal = 0.0;
 
 		if (key == "enabled" && p.ParseBool(bVal)) parsed.enabled = bVal;
-		else if (key == "stretchFullscreen" && p.ParseBool(bVal)) parsed.stretchFullscreen = bVal;
+		else if (key == "stretchFullscreen" && p.ParseBool(bVal)) { parsed.stretchFullscreen = bVal; hasStretchFullscreenKey = true; legacyStretchVal = bVal; }
+		else if (key == "displayScaleMode" && p.ParseNumber(dVal)) { parsed.displayScaleMode = SafeRoundI32(dVal, 0, 3); hasDisplayScaleModeKey = true; }
+		else if (key == "renderSharpness" && p.ParseNumber(dVal)) parsed.renderSharpness = SafeRoundI32(dVal, 0, 3);
+		else if (key == "targetFps" && p.ParseNumber(dVal)) parsed.targetFps = SafeRoundI32(dVal, 0, 1000);
+		else if (key == "vsyncMode" && p.ParseNumber(dVal)) parsed.vsyncMode = SafeRoundI32(dVal, 0, 2);
+		else if (key == "renderInterpolation" && p.ParseBool(bVal)) parsed.renderInterpolation = bVal;
+		else if (key == "showFpsOverlay" && p.ParseBool(bVal)) parsed.showFpsOverlay = bVal;
 		else if (key == "gameplayMode" && p.ParseNumber(dVal)) parsed.gameplayMode = SafeRoundI32(dVal, 0, 4);
 		else if (key == "initialSun" && p.ParseNumber(dVal)) parsed.initialSun = SafeRoundI64(dVal, -1, MAX_SUN_VALUE);
 		else if (key == "unlimitedSun" && p.ParseBool(bVal)) parsed.unlimitedSun = bVal;
@@ -681,6 +703,11 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 			return false;
 	}
 
+	if (!hasDisplayScaleModeKey && hasStretchFullscreenKey && !legacyStretchVal)
+	{
+		// Honor explicit legacy 4:3 preference; legacy stretchFullscreen=true upgrades to Smart 16:10 (0)
+		parsed.displayScaleMode = 2;
+	}
 	ClampConfig(parsed);
 	out = parsed;
 	return true;
@@ -729,6 +756,12 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "{\n";
 	os << "  \"enabled\": " << (c.enabled ? "true" : "false") << ",\n";
 	os << "  \"stretchFullscreen\": " << (c.stretchFullscreen ? "true" : "false") << ",\n";
+	os << "  \"displayScaleMode\": " << c.displayScaleMode << ",\n";
+	os << "  \"renderSharpness\": " << c.renderSharpness << ",\n";
+	os << "  \"targetFps\": " << c.targetFps << ",\n";
+	os << "  \"vsyncMode\": " << c.vsyncMode << ",\n";
+	os << "  \"renderInterpolation\": " << (c.renderInterpolation ? "true" : "false") << ",\n";
+	os << "  \"showFpsOverlay\": " << (c.showFpsOverlay ? "true" : "false") << ",\n";
 	os << "  \"gameplayMode\": " << c.gameplayMode << ",\n";
 	os << "  \"initialSun\": " << c.initialSun << ",\n";
 	os << "  \"unlimitedSun\": " << (c.unlimitedSun ? "true" : "false") << ",\n";
@@ -966,11 +999,19 @@ bool ApplyCustomConfigJson(const std::string& jsonStr, bool persistToDisk)
 		return false;
 
 	std::lock_guard<std::mutex> lock(gConfigMutex);
-	bool viewportChanged = (gStagedConfig.stretchFullscreen != parsed.stretchFullscreen);
+	bool viewportChanged = (gStagedConfig.displayScaleMode != parsed.displayScaleMode)
+		|| (gStagedConfig.stretchFullscreen != parsed.stretchFullscreen);
+	bool framePacingChanged = (gStagedConfig.targetFps != parsed.targetFps)
+		|| (gStagedConfig.vsyncMode != parsed.vsyncMode)
+		|| (gStagedConfig.renderSharpness != parsed.renderSharpness)
+		|| (gStagedConfig.renderInterpolation != parsed.renderInterpolation)
+		|| (gStagedConfig.showFpsOverlay != parsed.showFpsOverlay);
 	gStagedConfig = parsed;
 	gStagedVersion.fetch_add(1, std::memory_order_release);
 	if (viewportChanged)
 		gPendingViewportRefresh.store(true, std::memory_order_release);
+	if (framePacingChanged)
+		gPendingFramePacingRefresh.store(true, std::memory_order_release);
 	// Always trigger a live board level-rules refresh so mid-game edits take effect immediately
 	gPendingLevelRulesRefresh.store(true, std::memory_order_release);
 
@@ -1115,6 +1156,11 @@ bool ConsumePendingViewportRefresh()
 	return gPendingViewportRefresh.exchange(false, std::memory_order_acq_rel);
 }
 
+bool ConsumePendingFramePacingRefresh()
+{
+	return gPendingFramePacingRefresh.exchange(false, std::memory_order_acq_rel);
+}
+
 bool ConsumePendingLevelRulesRefresh()
 {
 	return gPendingLevelRulesRefresh.exchange(false, std::memory_order_acq_rel);
@@ -1125,6 +1171,11 @@ const CustomGameplayConfig& GetActiveConfig()
 	return gActiveConfig;
 }
 
+uint32_t GetActiveConfigRevision()
+{
+	return static_cast<uint32_t>(gActiveVersion);
+}
+
 bool IsCustomActive()
 {
 	return gActiveConfig.enabled;
@@ -1132,7 +1183,71 @@ bool IsCustomActive()
 
 bool IsStretchFullscreenEnabled()
 {
-	return gActiveConfig.stretchFullscreen;
+	return gActiveConfig.displayScaleMode == 3;
+}
+
+int32_t GetEffectiveDisplayScaleMode()
+{
+	return std::clamp(gActiveConfig.displayScaleMode, 0, 3);
+}
+
+int32_t GetEffectiveRenderSharpness()
+{
+	return std::clamp(gActiveConfig.renderSharpness, 0, 3);
+}
+
+int32_t GetEffectiveTargetFps()
+{
+	if (gActiveConfig.targetFps <= 0)
+		return 0;
+	return std::clamp(gActiveConfig.targetFps, 30, 1000);
+}
+
+int32_t GetEffectiveVsyncMode()
+{
+	return std::clamp(gActiveConfig.vsyncMode, 0, 2);
+}
+
+bool IsRenderInterpolationEnabled()
+{
+	return gActiveConfig.renderInterpolation;
+}
+
+bool IsShowFpsOverlayEnabled()
+{
+	return gActiveConfig.showFpsOverlay;
+}
+
+void SetRenderInterpolationAlpha(float alpha, bool active)
+{
+	gRenderInterpAlpha = std::clamp(alpha, 0.0f, 1.0f);
+	gRenderInterpActive = active && gActiveConfig.renderInterpolation;
+}
+
+float GetRenderInterpolationAlpha()
+{
+	return gRenderInterpAlpha;
+}
+
+bool IsRenderInterpolationActive()
+{
+	return gRenderInterpActive;
+}
+
+void SetLivePerfStats(double fps, double frameMs)
+{
+	gLiveFps = fps;
+	gLiveFrameMs = frameMs;
+}
+
+double GetLiveFps()
+{
+	return gLiveFps;
+}
+
+double GetLiveFrameMs()
+{
+	return gLiveFrameMs;
 }
 
 CustomGameplayMode GetEffectiveGameplayMode()

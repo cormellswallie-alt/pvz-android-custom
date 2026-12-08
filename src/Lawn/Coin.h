@@ -59,6 +59,9 @@ public:
 	bool                    mHasBouncyArrow;
 	bool                    mHitGround;
 	int32_t                 mTimesDropped;
+	float                   mPrevPosX = 0.0f;
+	float                   mPrevPosY = 0.0f;
+	bool                    mHasPrevPos = false;
 
 public:
 	Coin();

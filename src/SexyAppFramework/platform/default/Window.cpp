@@ -105,10 +105,9 @@ void SexyAppBase::MakeWindow()
 		}
 #endif
 
-		SDL_GL_SetSwapInterval(1);
-
 		mWindow = std::move(window);
 		mContext = std::move(context);
+		ApplySwapInterval();
 	}
 
 	if (mGLInterface == nullptr)

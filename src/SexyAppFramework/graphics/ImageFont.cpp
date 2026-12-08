@@ -1502,8 +1502,9 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 
 				if (aNextChar != 0)
 				{
+					auto aKernItr = aCharData->mKerningOffsets.find(aNextChar);
 					aSpacing = anActiveFontLayer->mBaseFontLayer->mSpacing +
-						aCharData->mKerningOffsets[aNextChar];
+						(aKernItr != aCharData->mKerningOffsets.end() ? aKernItr->second : 0);
 				}
 				else
 					aSpacing = 0;
@@ -1516,8 +1517,9 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 
 				if (aNextChar != 0)
 				{
+					auto aKernItr = aCharData->mKerningOffsets.find(aNextChar);
 					aSpacing = (int)((anActiveFontLayer->mBaseFontLayer->mSpacing +
-						aCharData->mKerningOffsets[aNextChar]) * aScale);
+						(aKernItr != aCharData->mKerningOffsets.end() ? aKernItr->second : 0)) * aScale);
 				}
 				else
 					aSpacing = 0;
@@ -1534,7 +1536,9 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 			if (aCurPoolIdx >= POOL_SIZE)
 				break;
 
-			Rect& aScaledCharRect = anActiveFontLayer->mScaledCharImageRects[aChar];
+			static const Rect kEmptyCharRect;
+			auto aRectItr = anActiveFontLayer->mScaledCharImageRects.find(aChar);
+			const Rect& aScaledCharRect = (aRectItr != anActiveFontLayer->mScaledCharImageRects.end()) ? aRectItr->second : kEmptyCharRect;
 
 			RenderCommand* aRenderCommand = &gRenderCommandPool[aCurPoolIdx++];
 

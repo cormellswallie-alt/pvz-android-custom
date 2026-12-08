@@ -163,6 +163,10 @@ public:
 	// Transient runtime state for kill-based custom plant growth (not serialized in .v4 saves)
 	bool                            mCustomKillCounted = false;
 	PlantID                         mCustomLastAttackerPlantID = PlantID::PLANTID_NULL;
+	float                           mPrevPosX = 0.0f;
+	float                           mPrevPosY = 0.0f;
+	float                           mPrevAltitude = 0.0f;
+	bool                            mHasPrevPos = false;
 
 public:
 	Zombie();

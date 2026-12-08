@@ -11,6 +11,52 @@ import org.json.JSONObject;
 public final class CustomConfigCatalog {
     private CustomConfigCatalog() {}
 
+    public static final String[] DISPLAY_SCALE_MODE_NAMES = {
+        "智能宽屏 16:10（推荐 · 防过度拉伸）",
+        "舒适宽屏 16:9（窄黑边 · 轻度宽屏）",
+        "原版比例 4:3（零拉伸 · 像素原比例）",
+        "强力全屏铺满（拉伸占满全屏含挖孔区）"
+    };
+
+    public static final String[] DISPLAY_SCALE_MODE_DESCS = {
+        "将画面比例限幅在 16:10（相比 20:9 全屏拉伸将水平畸变从 +67% 降至仅 +20%），植物僵尸比例自然且大幅减少横向模糊。",
+        "将画面比例限幅在 16:9，在全面屏手机上仅留极窄黑边且画面不会严重压扁，兼顾大屏沉浸与清晰度。",
+        "严格保持 4:3 原版画面比例（0% 拉伸变形），清晰度最高，适合追求原汁原味比例的玩家。",
+        "强制拉伸铺满整个手机屏幕（含挖孔区），无任何黑边，但在 20:9/21:9 超宽屏上会出现明显横向拉伸。"
+    };
+
+    public static final String[] RENDER_SHARPNESS_NAMES = {
+        "关闭（原版柔化 · 启用高精度 UV + 32 位真彩）",
+        "标准高清锐化（推荐 · Sharp-Bilinear 无拖影）",
+        "超清强锐化（CAS 对比度自适应锐化 · 边缘更锐利）",
+        "极致像素锐利（近邻采样 · 零模糊像素风）"
+    };
+
+    public static final String[] RENDER_SHARPNESS_DESCS = {
+        "采用原版双线性采样，但仍全局启用 highp 高精度纹理坐标与 32 位 RGBA8888 贴图消除低精度发糊。",
+        "实时 GPU Sharp-Bilinear 清晰放大，将 800×600 素材在 1080p/2K 屏上的模糊过渡压缩至约 1 物理像素，几乎零性能开销！",
+        "在 Sharp-Bilinear 基础上叠加 5 点 CAS 局部对比度锐化（严格限域不串色），让草坪、字体与植物线条呈现高清重制观感。",
+        "使用硬件近邻采样（GL_NEAREST），彻底去除一切插值柔和感，线条锐利极致。"
+    };
+
+    public static final int[] TARGET_FPS_VALUES = { 60, 90, 120, 144, 165, 240, 0 };
+
+    public static final String[] TARGET_FPS_NAMES = {
+        "60 FPS（标准省电）",
+        "90 FPS（流畅高刷）",
+        "120 FPS（高刷推荐）",
+        "144 FPS（电竞高刷）",
+        "165 FPS（极速高刷）",
+        "240 FPS（超高帧率）",
+        "无上限（解锁极限帧率）"
+    };
+
+    public static final String[] VSYNC_MODE_NAMES = {
+        "低延迟高精度限帧（推荐 · 防止垂直同步掉半帧）",
+        "自适应垂直同步（Adaptive VSync）",
+        "强制垂直同步（VSync · 严格对齐屏幕刷新）"
+    };
+
     public static final String[] GAMEPLAY_MODE_NAMES = {
         "原版玩法 + 自定义数值",
         "随机盲盒植物模式",
@@ -332,7 +378,8 @@ public final class CustomConfigCatalog {
             switch (presetId) {
                 case 0: // 原版纯净默认
                     c.put("enabled", false);
-                    c.put("stretchFullscreen", true);
+                    c.put("displayScaleMode", 0);
+                    c.put("stretchFullscreen", false);
                     break;
                 case 1: // 越射越快·叠层加特林
                     c.put("enabled", true);

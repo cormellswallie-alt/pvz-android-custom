@@ -52,7 +52,13 @@ public final class CustomConfigBridge {
         JSONObject obj = new JSONObject();
         try {
             obj.put("enabled", true);
-            obj.put("stretchFullscreen", true);
+            obj.put("stretchFullscreen", false);
+            obj.put("displayScaleMode", 0);
+            obj.put("renderSharpness", 1);
+            obj.put("targetFps", 120);
+            obj.put("vsyncMode", 0);
+            obj.put("renderInterpolation", true);
+            obj.put("showFpsOverlay", true);
             obj.put("gameplayMode", 0);
 
             // Level & economy rules
@@ -291,6 +297,10 @@ public final class CustomConfigBridge {
                 String k = it.next();
                 out.put(k, src.get(k));
             }
+            if (!src.has("displayScaleMode") && src.has("stretchFullscreen") && !src.optBoolean("stretchFullscreen", true)) {
+                out.put("displayScaleMode", 2);
+            }
+            out.put("stretchFullscreen", out.optInt("displayScaleMode", 0) == 3);
             if (out.optJSONArray("customZombieTypes") == null) out.put("customZombieTypes", new JSONArray());
             if (out.optJSONObject("rowZombieTypes") == null) out.put("rowZombieTypes", new JSONObject());
             if (out.optJSONObject("globalPlantSlot2") == null) out.put("globalPlantSlot2", new JSONObject());

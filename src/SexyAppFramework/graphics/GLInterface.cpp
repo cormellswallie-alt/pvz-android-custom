@@ -30,13 +30,16 @@
 #include "graphics/MemoryImage.h"
 #include "SexyAppBase.h"
 #include "../../Custom/CustomConfig.h"
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
 #include <memory>
 
-constexpr const int MAX_VERTICES = 16384;
+constexpr const int MAX_VERTICES = 65536;
 
 #ifndef GL_FRAMEBUFFER_SRGB
 #define GL_FRAMEBUFFER_SRGB 0x8DB9 // Not in GLES 2.0 headers, but needed to disable sRGB on Windows.
@@ -83,7 +86,32 @@ static int gPrimitiveStart;
 static GLenum gVertexMode;
 static GLuint gProgram;
 static GLuint gVbo;
-static GLint gUfViewProjMtx, gUfTexture, gUfUseTexture, gUfUvBounds, gUfClampUvEnabled, gUfMixedBlend;
+static GLint gUfViewProjMtx, gUfTexture, gUfUseTexture, gUfClampUvEnabled, gUfMixedBlend, gUfTexMetrics, gUfSharpParams;
+static float gViewportScaleX = 1.0f;
+static float gViewportScaleY = 1.0f;
+static int gCachedSharpnessMode = 1;
+static std::vector<GLint> gTexFilterCache;
+static std::vector<uint32_t> gUploadScratch8888;
+
+static void SetTexFilterCached(GLuint tex, GLint filter)
+{
+	if (tex < 8192)
+	{
+		if (tex >= gTexFilterCache.size())
+			gTexFilterCache.resize(static_cast<size_t>(tex) + 256, 0);
+		if (gTexFilterCache[tex] == filter)
+			return;
+		gTexFilterCache[tex] = filter;
+	}
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+}
+
+static void InvalidateTexFilterCache(GLuint tex)
+{
+	if (tex < gTexFilterCache.size())
+		gTexFilterCache[tex] = 0;
+}
 
 struct GfxDrawState
 {
@@ -94,7 +122,19 @@ struct GfxDrawState
 	GLint useTexture = 0;
 	GLint clampUv = 1;
 	GLint mixedBlend = 0;
-	float uvBounds[4] = {};
+	int texWidth = 1;
+	int texHeight = 1;
+
+	bool operator==(const GfxDrawState& o) const noexcept
+	{
+		if (blendSrc != o.blendSrc || blendDst != o.blendDst ||
+			useTexture != o.useTexture || mixedBlend != o.mixedBlend)
+			return false;
+		if (!useTexture)
+			return true;
+		return texture == o.texture && filter == o.filter &&
+			clampUv == o.clampUv && texWidth == o.texWidth && texHeight == o.texHeight;
+	}
 };
 
 struct GfxDrawCommand
@@ -108,6 +148,10 @@ struct GfxDrawCommand
 static GfxDrawState gDrawState, gAppliedState;
 static bool gAppliedStateValid = false;
 static bool gAppliedTextureValid = false;
+static int gAppliedSharpMode = -1;
+static float gAppliedVpScaleX = -1.0f;
+static float gAppliedVpScaleY = -1.0f;
+static GLint gAppliedSharpFilter = -1;
 static std::vector<GfxDrawCommand> gDrawCommands;
 
 static void GfxBegin(GLenum vertexMode)
@@ -142,20 +186,39 @@ static void GfxApplyState(const GfxDrawState& state)
 		bool aTextureChanged = !gAppliedTextureValid || gAppliedState.texture != state.texture;
 		if (aTextureChanged)
 			glBindTexture(GL_TEXTURE_2D, state.texture);
-		if (aTextureChanged || gAppliedState.filter != state.filter)
-		{
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, state.filter);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, state.filter);
-		}
+		SetTexFilterCached(state.texture, state.filter);
 		if (!gAppliedTextureValid || gAppliedState.clampUv != state.clampUv)
 			glUniform1i(gUfClampUvEnabled, state.clampUv);
-		if (!gAppliedTextureValid || memcmp(gAppliedState.uvBounds, state.uvBounds, sizeof(state.uvBounds)) != 0)
-			glUniform4fv(gUfUvBounds, 1, state.uvBounds);
+		if (!gAppliedTextureValid || gAppliedState.texWidth != state.texWidth || gAppliedState.texHeight != state.texHeight)
+		{
+			float tw = static_cast<float>(std::max(1, state.texWidth));
+			float th = static_cast<float>(std::max(1, state.texHeight));
+			float metrics[4] = { tw, th, 1.0f / tw, 1.0f / th };
+			glUniform4fv(gUfTexMetrics, 1, metrics);
+		}
+		int effectiveSharpMode = (gCachedSharpnessMode == 3) ? 0 : gCachedSharpnessMode;
+		if (!gAppliedTextureValid || gAppliedSharpMode != effectiveSharpMode ||
+			gAppliedVpScaleX != gViewportScaleX || gAppliedVpScaleY != gViewportScaleY ||
+			gAppliedSharpFilter != state.filter)
+		{
+			float sharpParams[4] = {
+				static_cast<float>(effectiveSharpMode),
+				gViewportScaleX,
+				gViewportScaleY,
+				(state.filter == GL_LINEAR) ? 1.0f : 0.0f
+			};
+			glUniform4fv(gUfSharpParams, 1, sharpParams);
+			gAppliedSharpMode = effectiveSharpMode;
+			gAppliedVpScaleX = gViewportScaleX;
+			gAppliedVpScaleY = gViewportScaleY;
+			gAppliedSharpFilter = state.filter;
+		}
 
 		gAppliedState.texture = state.texture;
 		gAppliedState.filter = state.filter;
 		gAppliedState.clampUv = state.clampUv;
-		memcpy(gAppliedState.uvBounds, state.uvBounds, sizeof(state.uvBounds));
+		gAppliedState.texWidth = state.texWidth;
+		gAppliedState.texHeight = state.texHeight;
 		gAppliedTextureValid = true;
 	}
 	gAppliedState.blendSrc = state.blendSrc;
@@ -170,7 +233,10 @@ static void GfxSubmit()
 	if (gDrawCommands.empty()) return;
 
 	glBindBuffer(GL_ARRAY_BUFFER, gVbo);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(GLVertex) * gNumVertices, gVertices.data(), GL_DYNAMIC_DRAW);
+	GLsizeiptr byteSize = static_cast<GLsizeiptr>(sizeof(GLVertex) * gNumVertices);
+	// Orphan VBO before uploading to prevent CPU/GPU pipeline stalls on mobile drivers
+	glBufferData(GL_ARRAY_BUFFER, byteSize, nullptr, GL_STREAM_DRAW);
+	glBufferSubData(GL_ARRAY_BUFFER, 0, byteSize, gVertices.data());
 	glActiveTexture(GL_TEXTURE0);
 	for (const auto& command : gDrawCommands)
 	{
@@ -185,7 +251,20 @@ static void GfxEnd()
 {
 	if (gVertexMode == (GLenum)-1) return;
 	if (gNumVertices > gPrimitiveStart)
-		gDrawCommands.push_back({gVertexMode, gPrimitiveStart, gNumVertices - gPrimitiveStart, gDrawState});
+	{
+		GLsizei count = gNumVertices - gPrimitiveStart;
+		if (gVertexMode == GL_TRIANGLES && !gDrawCommands.empty())
+		{
+			GfxDrawCommand& prev = gDrawCommands.back();
+			if (prev.mode == GL_TRIANGLES && prev.first + prev.count == gPrimitiveStart && prev.state == gDrawState)
+			{
+				prev.count += count;
+				gVertexMode = (GLenum)-1;
+				return;
+			}
+		}
+		gDrawCommands.push_back({gVertexMode, gPrimitiveStart, count, gDrawState});
+	}
 	gVertexMode = (GLenum)-1;
 }
 
@@ -221,8 +300,27 @@ static void GfxAddVertices(VertexList &arr)
 	GfxAddVertices(arr.mVerts, (int)arr.size());
 }
 
+static void GfxAddFanAsTriangles(const GLVertex* verts, int count)
+{
+	if (count < 3) return;
+	int triCount = count - 2;
+	GfxEnsureSpace(triCount * 3);
+	if (gNumVertices + triCount * 3 > static_cast<int>(gVertices.size()))
+		gVertices.resize(gNumVertices + triCount * 3);
+	GLVertex* dst = gVertices.data() + gNumVertices;
+	for (int i = 1; i < count - 1; i++)
+	{
+		dst[0] = verts[0];
+		dst[1] = verts[i];
+		dst[2] = verts[i + 1];
+		dst += 3;
+		gNumVertices += 3;
+	}
+}
+
 static void GfxAddVertices(const TriVertex arr[][3], int arrCount, unsigned int theColor,
-						   float tx, float ty, float aMaxTotalU, float aMaxTotalV, const uint8_t* theDrawModes = nullptr)
+						   float tx, float ty, float aMaxTotalU, float aMaxTotalV,
+						   const float* uvb, const uint8_t* theDrawModes = nullptr)
 {
 	if (gVertexMode == (GLenum)-1) return;
 	if (arrCount <= 0) return;
@@ -232,17 +330,23 @@ static void GfxAddVertices(const TriVertex arr[][3], int arrCount, unsigned int 
 		gVertices.resize(gNumVertices + arrCount * 3);
 
 	GLVertex* dst = gVertices.data() + gNumVertices;
+	const float uMin = uvb[0], vMin = uvb[1], uMax = uvb[2], vMax = uvb[3];
 	for (int tri = 0; tri < arrCount; tri++)
 	{
 		const TriVertex* v = arr[tri];
+		float addFlag = (theDrawModes != nullptr && theDrawModes[tri] == Graphics::DRAWMODE_ADDITIVE) ? 1.0f : 0.0f;
 		for (int i = 0; i < 3; i++)
 		{
-			dst[i].sx    = v[i].x + tx;
-			dst[i].sy    = v[i].y + ty;
-			dst[i].sz    = theDrawModes != nullptr && theDrawModes[tri] == Graphics::DRAWMODE_ADDITIVE ? 1.0f : 0.0f;
-			dst[i].color = GetColorFromTriVertex(v[i], theColor);
-			dst[i].tu    = v[i].u * aMaxTotalU;
-			dst[i].tv    = v[i].v * aMaxTotalV;
+			dst[i].sx     = v[i].x + tx;
+			dst[i].sy     = v[i].y + ty;
+			dst[i].sz     = addFlag;
+			dst[i].color  = GetColorFromTriVertex(v[i], theColor);
+			dst[i].tu     = v[i].u * aMaxTotalU;
+			dst[i].tv     = v[i].v * aMaxTotalV;
+			dst[i].uvMinU = uMin;
+			dst[i].uvMinV = vMin;
+			dst[i].uvMaxU = uMax;
+			dst[i].uvMaxV = vMax;
 		}
 		dst += 3;
 		gNumVertices += 3;
@@ -252,37 +356,76 @@ static void GfxAddVertices(const TriVertex arr[][3], int arrCount, unsigned int 
 // Unified GLSL body; VERT_IN / V2F / FRAG_OUT / TEX2D macros from GLPlatform.h.
 static constexpr const char *SHADER_CODE = R"DELIMITER(
 V2F vec4 v_color;
-V2F vec2 v_uv;
-V2F float v_additive;
+V2F vec3 v_uvAdd;
+V2F vec4 v_uvBounds;
 
 #ifdef VERTEX
 	uniform mat4 u_viewProj;
 	VERT_IN vec3 a_position;
 	VERT_IN vec4 a_color;
 	VERT_IN vec2 a_uv;
+	VERT_IN vec4 a_uvBounds;
 	void main() {
 		v_color = a_color;
-		v_uv = a_uv;
-		v_additive = a_position.z;
+		v_uvAdd = vec3(a_uv, a_position.z);
+		v_uvBounds = a_uvBounds;
 		gl_Position = u_viewProj * vec4(a_position.xy, 0.0, 1.0);
 	}
 #endif
 #ifdef FRAGMENT
 	uniform sampler2D u_texture;
 	uniform int u_useTexture;
-	uniform vec4 u_uvBounds;
 	uniform int u_clampUvEnabled;
 	uniform int u_mixedBlend;
+	uniform vec4 u_texMetrics;
+	uniform vec4 u_sharpParams;
+	vec2 clampUvCoord(vec2 c) {
+		return (u_clampUvEnabled != 0) ? clamp(c, v_uvBounds.xy, v_uvBounds.zw) : c;
+	}
 	void main() {
 		vec4 fragColor = v_color;
 		if (u_useTexture != 0) {
-			vec2 uv = (u_clampUvEnabled != 0) ? clamp(v_uv, u_uvBounds.xy, u_uvBounds.zw) : v_uv;
-			fragColor = TEX2D(u_texture, uv) * v_color;
+			vec2 uv = clampUvCoord(v_uvAdd.xy);
+			if (u_sharpParams.x > 0.5 && u_sharpParams.w > 0.5) {
+				vec2 texel = uv * u_texMetrics.xy - 0.5;
+				vec2 base = floor(texel);
+				vec2 fPart = texel - base;
+				float softness = (u_sharpParams.x > 1.5) ? 0.95 : 1.12;
+				vec2 region = clamp(vec2(softness) / max(u_sharpParams.yz, vec2(1.0)), vec2(0.20), vec2(0.88));
+				vec2 sf = clamp((fPart - 0.5) / region + 0.5, 0.0, 1.0);
+				uv = clampUvCoord((base + sf + 0.5) * u_texMetrics.zw);
+			}
+			vec4 texSample = TEX2D(u_texture, uv);
+			if (u_sharpParams.x > 1.5 && u_sharpParams.w > 0.5 && texSample.a > 0.02) {
+				vec2 d = u_texMetrics.zw;
+				vec4 nL = TEX2D(u_texture, clampUvCoord(uv - vec2(d.x, 0.0)));
+				vec4 nR = TEX2D(u_texture, clampUvCoord(uv + vec2(d.x, 0.0)));
+				vec4 nU = TEX2D(u_texture, clampUvCoord(uv - vec2(0.0, d.y)));
+				vec4 nD = TEX2D(u_texture, clampUvCoord(uv + vec2(0.0, d.y)));
+				float wL = nL.a;
+				float wR = nR.a;
+				float wU = nU.a;
+				float wD = nD.a;
+				float wSum = wL + wR + wU + wD;
+				if (wSum > 0.02) {
+					vec3 avgRgb = (nL.rgb * wL + nR.rgb * wR + nU.rgb * wU + nD.rgb * wD) / wSum;
+					vec3 minRgb = min(texSample.rgb, min(min(mix(texSample.rgb, nL.rgb, wL), mix(texSample.rgb, nR.rgb, wR)),
+					                                     min(mix(texSample.rgb, nU.rgb, wU), mix(texSample.rgb, nD.rgb, wD))));
+					vec3 maxRgb = max(texSample.rgb, max(max(mix(texSample.rgb, nL.rgb, wL), mix(texSample.rgb, nR.rgb, wR)),
+					                                     max(mix(texSample.rgb, nU.rgb, wU), mix(texSample.rgb, nD.rgb, wD))));
+					vec3 contrast = maxRgb - minRgb;
+					float lumaContrast = max(contrast.r, max(contrast.g, contrast.b));
+					float amount = mix(0.48, 0.18, clamp(lumaContrast * 1.4, 0.0, 1.0)) * (wSum * 0.25);
+					vec3 sharpened = texSample.rgb + (texSample.rgb - avgRgb) * amount;
+					texSample.rgb = clamp(sharpened, max(vec3(0.0), minRgb - vec3(0.08)), min(vec3(1.0), maxRgb + vec3(0.08)));
+				}
+			}
+			fragColor = texSample * v_color;
 		}
 		if (u_mixedBlend != 0) {
 			// Premultiplied normal uses the source alpha; additive clears it to keep the destination.
 			fragColor.rgb *= fragColor.a;
-			if (v_additive != 0.0)
+			if (v_uvAdd.z != 0.0)
 				fragColor.a = 0.0;
 		}
 		FRAG_OUT = fragColor;
@@ -292,10 +435,12 @@ V2F float v_additive;
 
 static GLuint shaderCompile(const char *src, size_t srcLen, GLenum type)
 {
-	// GLSL ES 1.00 for native ES contexts; GLSL 1.20 for desktop GL fallback.
+	// GLSL ES 1.00 with highp UV precision (fixes FP16 UV blur/shimmer on Mali/PowerVR); GLSL 1.20 for desktop GL fallback.
 	const char *versionLine = gDesktopGLFallback
 		? "#version 120\n"
-		: "#version 100\nprecision mediump float;\n";
+		: (type == GL_VERTEX_SHADER
+			? "#version 100\nprecision highp float;\n"
+			: "#version 100\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n");
 	const char *macros = (type == GL_VERTEX_SHADER)
 		? GLSL_VERT_MACROS "#define VERTEX\n"
 		: GLSL_FRAG_MACROS "#define FRAGMENT\n";
@@ -344,8 +489,8 @@ static GLuint shaderLoad(const char *src)
 	glAttachShader(prog, vert);
 	glAttachShader(prog, frag);
 
-	const char *attribs[] = { "a_position", "a_color", "a_uv" };
-	for (int i = 0; i < 3; i++)
+	const char *attribs[] = { "a_position", "a_color", "a_uv", "a_uvBounds" };
+	for (int i = 0; i < 4; i++)
 		glBindAttribLocation(prog, i, attribs[i]);
 
 	glLinkProgram(prog);
@@ -366,8 +511,10 @@ static void MakeOrthoMatrix(float l, float r, float b, float t, float n, float f
 static void CopyImageToTexture8888(MemoryImage *img, int offx, int offy,
 	int w, int h, int pitch, int dstH, bool padR, bool padB, bool create)
 {
-	std::vector<uint32_t> aDst(pitch * dstH);
-	uint32_t *dst = aDst.data();
+	const size_t needed = static_cast<size_t>(pitch) * static_cast<size_t>(dstH);
+	if (gUploadScratch8888.size() < needed)
+		gUploadScratch8888.resize(needed);
+	uint32_t *dst = gUploadScratch8888.data();
 
 	if (img->mColorTable == nullptr)
 	{
@@ -652,7 +799,10 @@ void TextureData::ReleaseTextures()
 	GfxFlush();
 	gAppliedTextureValid = false;
 	for (auto &piece : mTextures)
+	{
+		InvalidateTexFilterCache(piece.mTexture);
 		glDeleteTextures(1, &piece.mTexture);
+	}
 	mTextures.clear();
 	mTexMemSize = 0;
 }
@@ -708,11 +858,7 @@ void TextureData::CreateTextures(MemoryImage *theImage)
 	PixelFormat aFormat = PixelFormat_A8R8G8B8;
 	theImage->CommitBits();
 
-	if (!theImage->mHasAlpha && !theImage->mHasTrans
-		&& (gSupportedPixelFormats & PixelFormat_R5G6B5)
-		&& !(theImage->mRenderFlags & RenderImageFlag_UseA8R8G8B8))
-		aFormat = PixelFormat_R5G6B5;
-
+	// Keep opaque images in full 32-bit RGBA8888 instead of 16-bit RGB565 to eliminate color banding & blur
 	if ((theImage->mRenderFlags & RenderImageFlag_UseA4R4G4B4)
 		&& aFormat == PixelFormat_A8R8G8B8
 		&& (gSupportedPixelFormats & PixelFormat_A4R4G4B4))
@@ -746,6 +892,7 @@ void TextureData::CreateTextures(MemoryImage *theImage)
 			if (createTextures)
 			{
 				glGenTextures(1, &piece.mTexture);
+				InvalidateTexFilterCache(piece.mTexture);
 				mTexMemSize += piece.mWidth * piece.mHeight * fmtSize;
 			}
 			glBindTexture(GL_TEXTURE_2D, piece.mTexture);
@@ -777,7 +924,7 @@ void TextureData::CheckCreateTextures(MemoryImage *theImage)
 
 GLuint& TextureData::GetTexture(int x, int y, int &width, int &height,
 								float &u1, float &v1, float &u2, float &v2,
-								float *uvBounds)
+								float *uvBounds, int *outTexW, int *outTexH)
 {
 	int tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
 	TextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];
@@ -796,12 +943,14 @@ GLuint& TextureData::GetTexture(int x, int y, int &width, int &height,
 	float midU = (u1 + u2) * 0.5f, midV = (v1 + v2) * 0.5f;
 	uvBounds[0] = std::min(u1 + halfU, midU);  uvBounds[1] = std::min(v1 + halfV, midV);
 	uvBounds[2] = std::max(u2 - halfU, midU);  uvBounds[3] = std::max(v2 - halfV, midV);
+	if (outTexW) *outTexW = p.mWidth;
+	if (outTexH) *outTexH = p.mHeight;
 	return p.mTexture;
 }
 
 GLuint& TextureData::GetTextureF(float x, float y, float &width, float &height,
 								 float &u1, float &v1, float &u2, float &v2,
-								 float *uvBounds)
+								 float *uvBounds, int *outTexW, int *outTexH)
 {
 	int tx = (int)(x / mTexPieceWidth), ty = (int)(y / mTexPieceHeight);
 	TextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];
@@ -820,6 +969,8 @@ GLuint& TextureData::GetTextureF(float x, float y, float &width, float &height,
 	float midU = (u1 + u2) * 0.5f, midV = (v1 + v2) * 0.5f;
 	uvBounds[0] = std::min(u1 + halfU, midU);  uvBounds[1] = std::min(v1 + halfV, midV);
 	uvBounds[2] = std::max(u2 - halfU, midU);  uvBounds[3] = std::max(v2 - halfV, midV);
+	if (outTexW) *outTexW = p.mWidth;
+	if (outTexH) *outTexH = p.mHeight;
 	return p.mTexture;
 }
 
@@ -828,14 +979,13 @@ static void SetLinearFilter(bool linear)
 	gLinearFilter = linear;
 }
 
-static constexpr float kDefaultUvBounds[4] = { 0.f, 0.f, 1.f, 1.f };
-
-static void GfxBindTexture(GLuint tex, const float *uvBounds = kDefaultUvBounds, bool clampUv = true)
+static void GfxBindTexture(GLuint tex, int texW, int texH, bool clampUv = true)
 {
 	gDrawState.texture = tex;
-	gDrawState.filter = gLinearFilter ? GL_LINEAR : GL_NEAREST;
+	gDrawState.filter = (gCachedSharpnessMode == 3) ? GL_NEAREST : (gLinearFilter ? GL_LINEAR : GL_NEAREST);
 	gDrawState.clampUv = clampUv ? 1 : 0;
-	memcpy(gDrawState.uvBounds, uvBounds, sizeof(gDrawState.uvBounds));
+	gDrawState.texWidth = std::max(1, texW);
+	gDrawState.texHeight = std::max(1, texH);
 }
 
 void TextureData::Blt(float theX, float theY, const Rect& theSrcRect, const Color& theColor)
@@ -847,12 +997,11 @@ void TextureData::Blt(float theX, float theY, const Rect& theSrcRect, const Colo
 	if (srcLeft >= srcRight || srcTop >= srcBottom) return;
 
 	uint32_t aColor = theColor.ToGLColor();
-	glActiveTexture(GL_TEXTURE0);
 	gDrawState.useTexture = 1;
 
 	int srcX, srcY;
 	float dstX, dstY;
-	int w, h;
+	int w, h, texW = 1, texH = 1;
 	float u1, v1, u2, v2;
 	float uvb[4];
 
@@ -863,18 +1012,17 @@ void TextureData::Blt(float theX, float theY, const Rect& theSrcRect, const Colo
 		while (srcX < srcRight)
 		{
 			w = srcRight - srcX; h = srcBottom - srcY;
-			GLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+			GLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb, &texW, &texH);
 			float x = dstX, y = dstY;
 
-			GLVertex v[4] = {
-				{ x,     y,     0, aColor, u1, v1 },
-				{ x,     y + h, 0, aColor, u1, v2 },
-				{ x + w, y,     0, aColor, u2, v1 },
-				{ x + w, y + h, 0, aColor, u2, v2 },
-			};
-			GfxBindTexture(tex, uvb);
-			GfxBegin(GL_TRIANGLE_STRIP);
-			GfxAddVertices(v, 4);
+			GLVertex v0 = { x,     y,     0, aColor, u1, v1, uvb[0], uvb[1], uvb[2], uvb[3] };
+			GLVertex v1v = { x,     y + h, 0, aColor, u1, v2, uvb[0], uvb[1], uvb[2], uvb[3] };
+			GLVertex v2v = { x + w, y,     0, aColor, u2, v1, uvb[0], uvb[1], uvb[2], uvb[3] };
+			GLVertex v3 = { x + w, y + h, 0, aColor, u2, v2, uvb[0], uvb[1], uvb[2], uvb[3] };
+			GLVertex tris[6] = { v0, v1v, v2v, v2v, v1v, v3 };
+			GfxBindTexture(tex, texW, texH);
+			GfxBegin(GL_TRIANGLES);
+			GfxAddVertices(tris, 6);
 			GfxEnd();
 
 			srcX += w; dstX += w;
@@ -960,8 +1108,8 @@ static void DrawPolyClipped(const Rect *clip, const VertexList &list)
 
 	if (out->size() >= 3)
 	{
-		GfxBegin(GL_TRIANGLE_FAN);
-		GfxAddVertices(*out);
+		GfxBegin(GL_TRIANGLES);
+		GfxAddFanAsTriangles(out->mVerts, out->size());
 		GfxEnd();
 	}
 }
@@ -996,12 +1144,11 @@ void TextureData::BltTransformed(const SexyMatrix3 &theTrans, const Rect& theSrc
 	}
 
 	uint32_t aColor = theColor.ToGLColor();
-	glActiveTexture(GL_TEXTURE0);
 	gDrawState.useTexture = 1;
 
 	int srcX, srcY;
 	float dstX, dstY;
-	int w, h;
+	int w, h, texW = 1, texH = 1;
 	float u1, v1, u2, v2;
 	float uvb[4];
 
@@ -1012,7 +1159,7 @@ void TextureData::BltTransformed(const SexyMatrix3 &theTrans, const Rect& theSrc
 		while (srcX < srcRight)
 		{
 			w = srcRight - srcX; h = srcBottom - srcY;
-			GLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+			GLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb, &texW, &texH);
 
 			float x = dstX, y = dstY;
 			SexyVector2 p[4] = { {x, y}, {x, y+h}, {x+w, y}, {x+w, y+h} };
@@ -1035,17 +1182,18 @@ void TextureData::BltTransformed(const SexyMatrix3 &theTrans, const Rect& theSrc
 			}
 
 			GLVertex vtx[4] = {
-				{ tp[0].x, tp[0].y, 0, aColor, u1, v1 },
-				{ tp[1].x, tp[1].y, 0, aColor, u1, v2 },
-				{ tp[2].x, tp[2].y, 0, aColor, u2, v1 },
-				{ tp[3].x, tp[3].y, 0, aColor, u2, v2 },
+				{ tp[0].x, tp[0].y, 0, aColor, u1, v1, uvb[0], uvb[1], uvb[2], uvb[3] },
+				{ tp[1].x, tp[1].y, 0, aColor, u1, v2, uvb[0], uvb[1], uvb[2], uvb[3] },
+				{ tp[2].x, tp[2].y, 0, aColor, u2, v1, uvb[0], uvb[1], uvb[2], uvb[3] },
+				{ tp[3].x, tp[3].y, 0, aColor, u2, v2, uvb[0], uvb[1], uvb[2], uvb[3] },
 			};
-			GfxBindTexture(tex, uvb);
+			GfxBindTexture(tex, texW, texH);
 
 			if (!clipped)
 			{
-				GfxBegin(GL_TRIANGLE_STRIP);
-				GfxAddVertices(vtx, 4);
+				GLVertex tris[6] = { vtx[0], vtx[1], vtx[2], vtx[2], vtx[1], vtx[3] };
+				GfxBegin(GL_TRIANGLES);
+				GfxAddVertices(tris, 6);
 				GfxEnd();
 			}
 			else
@@ -1080,11 +1228,10 @@ void TextureData::BltTriangles(const TriVertex theVertices[][3], int theNumTrian
 			std::max(mMaxTotalU - halfU, midU),
 			std::max(mMaxTotalV - halfV, midV)
 		};
-		glActiveTexture(GL_TEXTURE0);
-		GfxBindTexture(piece.mTexture, uvb, clampUv);
+		GfxBindTexture(piece.mTexture, piece.mWidth, piece.mHeight, clampUv);
 
 		GfxBegin(GL_TRIANGLES);
-		GfxAddVertices(theVertices, theNumTriangles, theColor, tx, ty, mMaxTotalU, mMaxTotalV, theDrawModes);
+		GfxAddVertices(theVertices, theNumTriangles, theColor, tx, ty, mMaxTotalU, mMaxTotalV, uvb, theDrawModes);
 		GfxEnd();
 		return;
 	}
@@ -1094,9 +1241,9 @@ void TextureData::BltTriangles(const TriVertex theVertices[][3], int theNumTrian
 	{
 		TriVertex* tv = (TriVertex*)theVertices[tri];
 		GLVertex vtx[3] = {
-			{ tv[0].x+tx, tv[0].y+ty, 0, GetColorFromTriVertex(tv[0], theColor), tv[0].u*mMaxTotalU, tv[0].v*mMaxTotalV },
-			{ tv[1].x+tx, tv[1].y+ty, 0, GetColorFromTriVertex(tv[1], theColor), tv[1].u*mMaxTotalU, tv[1].v*mMaxTotalV },
-			{ tv[2].x+tx, tv[2].y+ty, 0, GetColorFromTriVertex(tv[2], theColor), tv[2].u*mMaxTotalU, tv[2].v*mMaxTotalV },
+			{ tv[0].x+tx, tv[0].y+ty, 0, GetColorFromTriVertex(tv[0], theColor), tv[0].u*mMaxTotalU, tv[0].v*mMaxTotalV, 0, 0, 1, 1 },
+			{ tv[1].x+tx, tv[1].y+ty, 0, GetColorFromTriVertex(tv[1], theColor), tv[1].u*mMaxTotalU, tv[1].v*mMaxTotalV, 0, 0, 1, 1 },
+			{ tv[2].x+tx, tv[2].y+ty, 0, GetColorFromTriVertex(tv[2], theColor), tv[2].u*mMaxTotalU, tv[2].v*mMaxTotalV, 0, 0, 1, 1 },
 		};
 
 		float minU = mMaxTotalU, minV = mMaxTotalV, maxU = 0, maxV = 0;
@@ -1141,12 +1288,18 @@ void TextureData::BltTriangles(const TriVertex theVertices[][3], int theNumTrian
 				DoPolyTextureClip(vl);
 				if (vl.size() >= 3)
 				{
-					if (theDrawModes != nullptr && theDrawModes[tri] == Graphics::DRAWMODE_ADDITIVE)
-						for (int k = 0; k < (int)vl.size(); k++)
-							vl[k].sz = 1.0f;
-					GfxBindTexture(piece.mTexture, uvb, clampUv);
-					GfxBegin(GL_TRIANGLE_FAN);
-					GfxAddVertices(vl);
+					float addFlag = (theDrawModes != nullptr && theDrawModes[tri] == Graphics::DRAWMODE_ADDITIVE) ? 1.0f : 0.0f;
+					for (int k = 0; k < (int)vl.size(); k++)
+					{
+						vl[k].sz = addFlag;
+						vl[k].uvMinU = uvb[0];
+						vl[k].uvMinV = uvb[1];
+						vl[k].uvMaxU = uvb[2];
+						vl[k].uvMaxV = uvb[3];
+					}
+					GfxBindTexture(piece.mTexture, piece.mWidth, piece.mHeight, clampUv);
+					GfxBegin(GL_TRIANGLES);
+					GfxAddFanAsTriangles(vl.mVerts, vl.size());
 					GfxEnd();
 				}
 			}
@@ -1242,20 +1395,34 @@ void GLInterface::UpdateViewport()
 
 	vw = width; vh = height;
 
-	// Letterbox to 4:3 only when full-screen stretch is disabled
-	if (!PvzCustom::IsStretchFullscreenEnabled())
+	// Display scale modes:
+	// 0 = Smart 16:10 (caps stretch to +20%, balanced & crisp)
+	// 1 = Comfort 16:9 (caps stretch to +33%, slim sidebars)
+	// 2 = Classic 4:3 (0% stretch)
+	// 3 = Stretch Fullscreen (100% screen fill)
+	const int scaleMode = PvzCustom::GetEffectiveDisplayScaleMode();
+	if (scaleMode != 3)
 	{
-		if (width * 3 > height * 4)
+		const double maxAspect = (scaleMode == 0) ? (16.0 / 10.0)
+		                       : (scaleMode == 1) ? (16.0 / 9.0)
+		                       : (4.0 / 3.0);
+		const double curAspect = static_cast<double>(width) / static_cast<double>(height);
+		if (curAspect > maxAspect + 1e-4)
 		{
-			vw = height * 4 / 3;
+			vw = std::clamp(static_cast<int>(std::lround(static_cast<double>(height) * maxAspect)), 1, width);
 			vx = (width - vw) / 2;
 		}
-		else if (width * 3 < height * 4)
+		else if (curAspect < (4.0 / 3.0) - 1e-4)
 		{
-			vh = width * 3 / 4;
+			vh = std::clamp(static_cast<int>(std::lround(static_cast<double>(width) * 3.0 / 4.0)), 1, height);
 			vy = (height - vh) / 2;
 		}
 	}
+
+	gViewportScaleX = static_cast<float>(vw) / static_cast<float>(std::max(1, mWidth));
+	gViewportScaleY = static_cast<float>(vh) / static_cast<float>(std::max(1, mHeight));
+	gCachedSharpnessMode = PvzCustom::GetEffectiveRenderSharpness();
+	gAppliedSharpMode = -1;
 
 	// Clear full framebuffer before applying viewport so toggling modes never leaves artifacts
 	glViewport(0, 0, width, height);
@@ -1270,6 +1437,13 @@ void GLInterface::UpdateViewport()
 		windowHeight * vh / height);
 }
 
+void GLInterface::RefreshSharpnessState()
+{
+	gCachedSharpnessMode = PvzCustom::GetEffectiveRenderSharpness();
+	gAppliedSharpMode = -1;
+	gAppliedTextureValid = false;
+}
+
 bool GLInterface::Init()
 {
 	GfxFlush();
@@ -1278,27 +1452,47 @@ bool GLInterface::Init()
 	gProgram = shaderLoad(SHADER_CODE);
 	if (gProgram == 0)
 		return false;
-	gUfViewProjMtx = glGetUniformLocation(gProgram, "u_viewProj");
-	gUfTexture     = glGetUniformLocation(gProgram, "u_texture");
-	gUfUseTexture  = glGetUniformLocation(gProgram, "u_useTexture");
-	gUfUvBounds    = glGetUniformLocation(gProgram, "u_uvBounds");
+	gUfViewProjMtx    = glGetUniformLocation(gProgram, "u_viewProj");
+	gUfTexture        = glGetUniformLocation(gProgram, "u_texture");
+	gUfUseTexture     = glGetUniformLocation(gProgram, "u_useTexture");
 	gUfClampUvEnabled = glGetUniformLocation(gProgram, "u_clampUvEnabled");
-	gUfMixedBlend  = glGetUniformLocation(gProgram, "u_mixedBlend");
+	gUfMixedBlend     = glGetUniformLocation(gProgram, "u_mixedBlend");
+	gUfTexMetrics     = glGetUniformLocation(gProgram, "u_texMetrics");
+	gUfSharpParams    = glGetUniformLocation(gProgram, "u_sharpParams");
 
 	glGenBuffers(1, &gVbo);
 	glBindBuffer(GL_ARRAY_BUFFER, gVbo);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(GLVertex) * MAX_VERTICES, nullptr, GL_DYNAMIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(GLVertex) * MAX_VERTICES, nullptr, GL_STREAM_DRAW);
 
-	glVertexAttribPointer(0, 3, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)0);
+	glVertexAttribPointer(0, 3, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)offsetof(GLVertex, sx));
 	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE,  GL_TRUE,  sizeof(GLVertex), (const void*)(sizeof(float)*3));
+	glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE,  GL_TRUE,  sizeof(GLVertex), (const void*)offsetof(GLVertex, color));
 	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(2, 2, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)(sizeof(float)*3 + sizeof(uint32_t)));
+	glVertexAttribPointer(2, 2, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)offsetof(GLVertex, tu));
 	glEnableVertexAttribArray(2);
+	glVertexAttribPointer(3, 4, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)offsetof(GLVertex, uvMinU));
+	glEnableVertexAttribArray(3);
 
 	int aMaxSize;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &aMaxSize);
 	MAX_TEXTURE_SIZE = aMaxSize;
+
+	// Query real display refresh rate for frame-pacing heuristics
+#ifndef __SWITCH__
+	if (mApp && mApp->mWindow)
+	{
+		SDL_DisplayID dispId = SDL_GetDisplayForWindow(mApp->mWindow.get());
+		if (dispId != 0)
+		{
+			const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(dispId);
+			if (mode && mode->refresh_rate >= 30.0f)
+			{
+				mRefreshRate = static_cast<int>(std::lround(mode->refresh_rate));
+				mMillisecondsPerFrame = std::max(1, 1000 / mRefreshRate);
+			}
+		}
+	}
+#endif
 
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -1309,6 +1503,8 @@ bool GLInterface::Init()
 	gMaxTextureHeight = aMaxSize;
 	gSupportedPixelFormats = PixelFormat_A8R8G8B8 | PixelFormat_A4R4G4B4 | PixelFormat_R5G6B5 | PixelFormat_Palette8;
 	gLinearFilter = false;
+	gCachedSharpnessMode = PvzCustom::GetEffectiveRenderSharpness();
+	gTexFilterCache.clear();
 
 	glUseProgram(gProgram);
 	float ortho[16];
@@ -1317,9 +1513,14 @@ bool GLInterface::Init()
 	glUniform1i(gUfTexture, 0);
 	glUniform1i(gUfClampUvEnabled, 1);
 	glUniform1i(gUfMixedBlend, 0);
+	float initMetrics[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float initSharp[4]   = { static_cast<float>((gCachedSharpnessMode == 3) ? 0 : gCachedSharpnessMode), 1.0f, 1.0f, 1.0f };
+	glUniform4fv(gUfTexMetrics, 1, initMetrics);
+	glUniform4fv(gUfSharpParams, 1, initSharp);
 	gDrawState = {};
 	gAppliedStateValid = false;
 	gAppliedTextureValid = false;
+	gAppliedSharpMode = -1;
 
 	glEnable(GL_BLEND);
 	glDisable(GL_DITHER);
@@ -1586,9 +1787,9 @@ void GLInterface::DrawLine(double x1, double y1, double x2, double y2,
 	gDrawState.useTexture = 0;
 	uint32_t c = theColor.ToGLColor();
 	GLVertex v[3] = {
-		{ fx1, fy1, 0, c, 0, 0 },
-		{ fx2, fy2, 0, c, 0, 0 },
-		{ fx2 + 0.5f, fy2 + 0.5f, 0, c, 0, 0 },
+		{ fx1, fy1, 0, c, 0, 0, 0, 0, 1, 1 },
+		{ fx2, fy2, 0, c, 0, 0, 0, 0, 1, 1 },
+		{ fx2 + 0.5f, fy2 + 0.5f, 0, c, 0, 0, 0, 0, 1, 1 },
 	};
 	GfxBegin(GL_LINE_STRIP);
 	GfxAddVertices(v, 3);
@@ -1605,10 +1806,10 @@ void GLInterface::FillRect(const Rect& theRect, const Color& theColor, int theDr
 	uint32_t c = theColor.ToGLColor();
 
 	GLVertex v[4] = {
-		{ x,     y,     0, c, 0, 0 },
-		{ x,     y + h, 0, c, 0, 0 },
-		{ x + w, y,     0, c, 0, 0 },
-		{ x + w, y + h, 0, c, 0, 0 },
+		{ x,     y,     0, c, 0, 0, 0, 0, 1, 1 },
+		{ x,     y + h, 0, c, 0, 0, 0, 0, 1, 1 },
+		{ x + w, y,     0, c, 0, 0, 0, 0, 1, 1 },
+		{ x + w, y + h, 0, c, 0, 0, 0, 0, 1, 1 },
 	};
 
 	if (!mTransformStack.empty())
@@ -1623,8 +1824,9 @@ void GLInterface::FillRect(const Rect& theRect, const Color& theColor, int theDr
 	}
 
 	gDrawState.useTexture = 0;
-	GfxBegin(GL_TRIANGLE_STRIP);
-	GfxAddVertices(v, 4);
+	GLVertex tris[6] = { v[0], v[1], v[2], v[2], v[1], v[3] };
+	GfxBegin(GL_TRIANGLES);
+	GfxAddVertices(tris, 6);
 	GfxEnd();
 }
 
@@ -1638,11 +1840,11 @@ void GLInterface::DrawTriangle(const TriVertex &p1, const TriVertex &p2, const T
 	gDrawState.useTexture = 0;
 
 	GLVertex v[3] = {
-		{ p1.x, p1.y, 0, GetColorFromTriVertex(p1, c), 0, 0 },
-		{ p2.x, p2.y, 0, GetColorFromTriVertex(p2, c), 0, 0 },
-		{ p3.x, p3.y, 0, GetColorFromTriVertex(p3, c), 0, 0 },
+		{ p1.x, p1.y, 0, GetColorFromTriVertex(p1, c), 0, 0, 0, 0, 1, 1 },
+		{ p2.x, p2.y, 0, GetColorFromTriVertex(p2, c), 0, 0, 0, 0, 1, 1 },
+		{ p3.x, p3.y, 0, GetColorFromTriVertex(p3, c), 0, 0, 0, 0, 1, 1 },
 	};
-	GfxBegin(GL_TRIANGLE_STRIP);
+	GfxBegin(GL_TRIANGLES);
 	GfxAddVertices(v, 3);
 	GfxEnd();
 }

@@ -71,6 +71,11 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mPosX = theX;
 	mPosY = theY;
 	mPosZ = 0.0f;
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mPrevPosZ = mPosZ;
+	mPrevRotation = 0.0f;
+	mHasPrevPos = false;
 	mVelX = 0.0f;
 	mVelY = 0.0f;
 	mVelZ = 0.0f;
@@ -255,22 +260,21 @@ Zombie* Projectile::FindCollisionTarget()
 	Zombie* aBestZombie = nullptr;
 	int aMinX = 0;
 
-	for (Zombie* aZombie : mBoard->mZombies)
-	{
+	auto testZombie = [&](Zombie* aZombie) {
 		if (aZombie->mDead)
-			continue;
+			return;
 		if (mCustomLastHitZombie != ZombieID::ZOMBIEID_NULL && mBoard->ZombieGetID(aZombie) == mCustomLastHitZombie)
-			continue;
+			return;
 		if ((aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mRow == mRow) && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 		{
 			if (aZombie->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL && mPosZ <= 45.0f)
 			{
-				continue;
+				return;
 			}
 
 			if (mProjectileType == ProjectileType::PROJECTILE_STAR && mProjectileAge < 25 && mVelX >= 0.0f && aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
 			{
-				continue;
+				return;
 			}
 
 			Rect aZombieRect = aZombie->GetZombieRect();
@@ -283,6 +287,20 @@ Zombie* Projectile::FindCollisionTarget()
 				}
 			}
 		}
+	};
+
+	if (mBoard->mRowZombieCacheTick == static_cast<uint32_t>(mBoard->mBoardUpdateCounter) &&
+		mRow >= 0 && mRow < MAX_GRID_SIZE_Y)
+	{
+		for (Zombie* aZombie : mBoard->mRowActiveZombies[mRow])
+			testZombie(aZombie);
+		for (Zombie* aZombie : mBoard->mBossActiveZombies)
+			testZombie(aZombie);
+	}
+	else
+	{
+		for (Zombie* aZombie : mBoard->mZombies)
+			testZombie(aZombie);
 	}
 
 	return aBestZombie;
@@ -1120,6 +1138,12 @@ void Projectile::Update()
 	if (mApp->mGameScene != GameScenes::SCENE_PLAYING && !mBoard->mCutScene->ShouldRunUpsellBoard())
 		return;
 
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mPrevPosZ = mPosZ;
+	mPrevRotation = mRotation;
+	mHasPrevPos = true;
+
 	int aTime = 20;
 	if (mProjectileType == ProjectileType::PROJECTILE_PEA ||
 		mProjectileType == ProjectileType::PROJECTILE_SNOWPEA ||
@@ -1216,6 +1240,27 @@ void Projectile::Draw(Graphics* g)
 		aMirror = true;
 	}
 
+	float aDrawPosX = mPosX;
+	float aDrawPosY = mPosY;
+	float aDrawPosZ = mPosZ;
+	float aDrawRotation = mRotation;
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = mPosY - mPrevPosY;
+		float dz = mPosZ - mPrevPosZ;
+		if (std::abs(dx) < 120.0f && std::abs(dy) < 120.0f && std::abs(dz) < 120.0f)
+		{
+			float aAlpha = PvzCustom::GetRenderInterpolationAlpha();
+			aDrawPosX = mPrevPosX + dx * aAlpha;
+			aDrawPosY = mPrevPosY + dy * aAlpha;
+			aDrawPosZ = mPrevPosZ + dz * aAlpha;
+			float dr = mRotation - mPrevRotation;
+			if (std::abs(dr) < 1.5f)
+				aDrawRotation = mPrevRotation + dr * aAlpha;
+		}
+	}
+
 	if (aImage)
 	{
 		PVZP_ASSERT(aProjectileDef.mImageRow < aImage->mNumRows);
@@ -1224,17 +1269,16 @@ void Projectile::Draw(Graphics* g)
 		int aCelWidth = aImage->GetCelWidth();
 		int aCelHeight = aImage->GetCelHeight();
 		Rect aSrcRect(aCelWidth * mFrame, aCelHeight * aProjectileDef.mImageRow, aCelWidth, aCelHeight);
-		if (FloatApproxEqual(mRotation, 0.0f) && FloatApproxEqual(aScale, 1.0f))
+		if (FloatApproxEqual(aDrawRotation, 0.0f) && FloatApproxEqual(aScale, 1.0f) && !aMirror)
 		{
-			Rect aDestRect(0, 0, aCelWidth, aCelHeight);
-			g->DrawImageMirror(aImage, aDestRect, aSrcRect, aMirror);
+			g->DrawImageF(aImage, aDrawPosX - mX, (aDrawPosY + aDrawPosZ) - mY, aSrcRect);
 		}
 		else
 		{
-			float aOffsetX = mPosX + aCelWidth * 0.5f;
-			float aOffsetY = mPosZ + mPosY + aCelHeight * 0.5f;
+			float aOffsetX = aDrawPosX + aCelWidth * 0.5f;
+			float aOffsetY = aDrawPosZ + aDrawPosY + aCelHeight * 0.5f;
 			SexyTransform2D aTransform;
-			PvzpScaleRotateTransformMatrix(aTransform, aOffsetX + mBoard->mX, aOffsetY + mBoard->mY, mRotation, aScale, aScale);
+			PvzpScaleRotateTransformMatrix(aTransform, aOffsetX + mBoard->mX, aOffsetY + mBoard->mY, aDrawRotation, aMirror ? -aScale : aScale, aScale);
 			PvzpBltMatrix(g, aImage, aTransform, g->mClipRect, Color::White, g->mDrawMode, aSrcRect);
 		}
 	}
@@ -1243,6 +1287,8 @@ void Projectile::Draw(Graphics* g)
 	{
 		Graphics theParticleGraphics(*g);
 		MakeParentGraphicsFrame(&theParticleGraphics);
+		theParticleGraphics.mTransX += (aDrawPosX - mPosX);
+		theParticleGraphics.mTransY += ((aDrawPosY + aDrawPosZ) - (mPosY + mPosZ));
 		AttachmentDraw(mAttachmentID, &theParticleGraphics, false);
 	}
 }
@@ -1252,8 +1298,21 @@ void Projectile::DrawShadow(Graphics* g)
 	int aCelCol = 0;
 	float aScale = 1.0f;
 	float aStretch = 1.0f;
-	float aOffsetX = mPosX - mX;
-	float aOffsetY = mPosY - mY;
+	float aDrawPosX = mPosX;
+	float aDrawPosY = mPosY;
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = mPosY - mPrevPosY;
+		if (std::abs(dx) < 120.0f && std::abs(dy) < 120.0f)
+		{
+			float aAlpha = PvzCustom::GetRenderInterpolationAlpha();
+			aDrawPosX = mPrevPosX + dx * aAlpha;
+			aDrawPosY = mPrevPosY + dy * aAlpha;
+		}
+	}
+	float aOffsetX = aDrawPosX - mX;
+	float aOffsetY = aDrawPosY - mY;
 
 	int aGridX = mBoard->PixelToGridXKeepOnBoard(mX, mY);
 	bool isHighGround = false;

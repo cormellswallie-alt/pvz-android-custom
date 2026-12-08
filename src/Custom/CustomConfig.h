@@ -164,7 +164,13 @@ struct CustomGameplayConfig
 	static constexpr int MAX_SPAWN_ROWS = 6;
 
 	bool enabled = true;
-	bool stretchFullscreen = true;      // true = 全屏铺满去除手机左右黑边, false = 4:3 原比例
+	bool stretchFullscreen = false;     // 兼容旧配置标志（displayScaleMode == 3 时为 true）
+	int32_t displayScaleMode = 0;       // 0=智能宽屏16:10(推荐), 1=舒适宽屏16:9, 2=原版4:3(零拉伸), 3=全屏铺满拉伸
+	int32_t renderSharpness = 1;        // 0=关闭(原版柔化), 1=标准高清锐化(推荐), 2=超清强锐化(CAS), 3=极致像素锐利
+	int32_t targetFps = 120;            // 0=无上限(解锁极限帧率), 30..1000=目标帧率(默认120)
+	int32_t vsyncMode = 0;              // 0=低延迟高精度限帧(推荐), 1=自适应垂直同步, 2=强制垂直同步
+	bool renderInterpolation = true;    // 高帧率动态补帧插值（丝滑动画与弹道）
+	bool showFpsOverlay = true;         // 屏幕角落实时显示当前帧率(FPS)
 	int32_t gameplayMode = static_cast<int32_t>(CustomGameplayMode::CLASSIC);
 
 	// Level & Gameplay Rules
@@ -270,12 +276,28 @@ std::vector<PendingZombieSpawn> ConsumePendingZombieSpawns();
 bool ConsumePendingHealAllPlants();
 bool ConsumePendingRestartLevel();
 bool ConsumePendingViewportRefresh();
+bool ConsumePendingFramePacingRefresh();
 bool ConsumePendingLevelRulesRefresh();
 
 // Hot-path queries (game thread only, reads lock-free snapshot)
 const CustomGameplayConfig& GetActiveConfig();
+uint32_t GetActiveConfigRevision();
 bool IsCustomActive();
 bool IsStretchFullscreenEnabled();
+int32_t GetEffectiveDisplayScaleMode();
+int32_t GetEffectiveRenderSharpness();
+int32_t GetEffectiveTargetFps();
+int32_t GetEffectiveVsyncMode();
+bool IsRenderInterpolationEnabled();
+bool IsShowFpsOverlayEnabled();
+
+// Render-thread interpolation & live FPS stats (game thread only)
+void SetRenderInterpolationAlpha(float alpha, bool active);
+float GetRenderInterpolationAlpha();
+bool IsRenderInterpolationActive();
+void SetLivePerfStats(double fps, double frameMs);
+double GetLiveFps();
+double GetLiveFrameMs();
 CustomGameplayMode GetEffectiveGameplayMode();
 float GetEffectiveGameSpeed();
 bool IsAutoCollectEnabled();

@@ -222,6 +222,8 @@ public:
 	void							UpdateFrames() override;
 	bool							UpdateAppStep(bool* updated) override;
 	bool							UpdateApp() override;
+	void							DrawDebugOverlay(Graphics* g) override;
+	bool							IsGameplayPaused() const override;
 	bool					IsAdventureMode();
 	bool					IsSurvivalMode();
 	bool							IsContinuousChallenge();

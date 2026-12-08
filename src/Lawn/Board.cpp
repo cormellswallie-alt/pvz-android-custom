@@ -5685,6 +5685,21 @@ void Board::UpdateGameObjects()
 		aZombie->Update();
 	}
 
+	// Build per-row active zombie buckets once per tick so thousands of projectiles skip cross-lane scans
+	for (int r = 0; r < MAX_GRID_SIZE_Y; r++)
+		mRowActiveZombies[r].clear();
+	mBossActiveZombies.clear();
+	for (Zombie* aZombie : mZombies)
+	{
+		if (aZombie->mDead)
+			continue;
+		if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+			mBossActiveZombies.push_back(aZombie);
+		else if (aZombie->mRow >= 0 && aZombie->mRow < MAX_GRID_SIZE_Y)
+			mRowActiveZombies[aZombie->mRow].push_back(aZombie);
+	}
+	mRowZombieCacheTick = static_cast<uint32_t>(mBoardUpdateCounter);
+
 	for (Projectile* aProjectile : mProjectiles)
 	{
 		if (aProjectile->mDead)
@@ -8269,6 +8284,12 @@ void Board::Draw(Graphics* g)
 		return;
 
 	g->SetLinearBlend(true);
+
+	// Pre-upload animated pool water texture BEFORE scene draw batch starts (eliminates mid-frame GPU flush stall)
+	if (StageHasPool() && mApp && mApp->mPoolEffect)
+	{
+		mApp->mPoolEffect->PrepareWaterTexture();
+	}
 
 	if (mDrawCount && mCutScene->mPreloaded)
 	{

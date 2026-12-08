@@ -96,8 +96,15 @@ public final class CustomSettingsDialog {
 
     // Tab 0: Core Gameplay & Display
     private Switch swEnabled;
-    private Switch swStretchFullscreen;
     private Switch swShowPlantStackHud;
+    private Spinner spDisplayScaleMode;
+    private TextView tvDisplayScaleDesc;
+    private Spinner spRenderSharpness;
+    private TextView tvSharpnessDesc;
+    private Spinner spTargetFps;
+    private Spinner spVsyncMode;
+    private Switch swRenderInterpolation;
+    private Switch swShowFpsOverlay;
     private Spinner spMode;
     private TextView tvModeDesc;
     private NumberControl ncGameSpeed;
@@ -507,6 +514,9 @@ public final class CustomSettingsDialog {
         btnSave.setOnClickListener(v -> {
             collectViewsIntoConfig();
             boolean ok = CustomConfigBridge.saveAndApply(context, config, isInGame);
+            if (context instanceof PvZPortableActivity) {
+                ((PvZPortableActivity) context).applyPreferredRefreshRate(config.optInt("targetFps", 120));
+            }
             Toast.makeText(context, ok
                     ? (isInGame ? "✓ 已保存并即时生效！" : "✓ 配置已保存，进入游戏自动生效")
                     : "配置写入失败，请检查存储权限", Toast.LENGTH_SHORT).show();
@@ -523,16 +533,52 @@ public final class CustomSettingsDialog {
     private LinearLayout buildTab0Core() {
         LinearLayout panel = makePanel();
 
-        // Card 1: Master & Display
-        LinearLayout c1 = makeCard("核心开关与屏幕显示", "全屏模式随时切换，无需重启游戏", COLOR_ACCENT);
+        // Card 1: Master & In-Game HUD
+        LinearLayout c1 = makeCard("核心总开关", "画质、比例与高帧率设置在关闭数值引擎后仍独立生效", COLOR_ACCENT);
         swEnabled = addSwitchRow(c1, "启用自定义玩法与数值引擎",
-                "关闭后所有数值自动回归原版（全屏铺满仍独立保持生效）");
+                "关闭后所有数值自动回归原版（下方画质、比例与高帧率优化仍保持生效）");
         swEnabled.setOnCheckedChangeListener((b, checked) -> updateHeaderBadge());
-        swStretchFullscreen = addSwitchRow(c1, "全屏铺满显示（去除手机左右黑边）",
-                "开启后画面自适应铺满整个手机屏幕含挖孔区；关闭则恢复原版 4:3");
         swShowPlantStackHud = addSwitchRow(c1, "对局中在植物后方实时显示叠层数与效果",
                 "在每株已叠层/可成长植物后方实时显示层数(L)、攻速(F/间隔)与伤害倍率(D)");
         panel.addView(c1);
+
+        // Card 1.5: Graphics Clarity, Aspect Ratio & High-FPS Engine
+        LinearLayout cDisplay = makeCard("画质清晰度、画面比例与高帧率引擎", "全面优化模糊、拉伸、掉帧与帧上限，保存后即时生效", COLOR_CYAN);
+        spDisplayScaleMode = addSpinnerRow(cDisplay, "画面比例与防拉伸适配", CustomConfigCatalog.DISPLAY_SCALE_MODE_NAMES);
+        tvDisplayScaleDesc = makeNoteText("");
+        cDisplay.addView(tvDisplayScaleDesc);
+        spDisplayScaleMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos >= 0 && pos < CustomConfigCatalog.DISPLAY_SCALE_MODE_DESCS.length) {
+                    tvDisplayScaleDesc.setText(CustomConfigCatalog.DISPLAY_SCALE_MODE_DESCS[pos]);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+
+        spRenderSharpness = addSpinnerRow(cDisplay, "画质锐化与高清渲染", CustomConfigCatalog.RENDER_SHARPNESS_NAMES);
+        tvSharpnessDesc = makeNoteText("");
+        cDisplay.addView(tvSharpnessDesc);
+        spRenderSharpness.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos >= 0 && pos < CustomConfigCatalog.RENDER_SHARPNESS_DESCS.length) {
+                    tvSharpnessDesc.setText(CustomConfigCatalog.RENDER_SHARPNESS_DESCS[pos]);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) {}
+        });
+
+        spTargetFps = addSpinnerRow(cDisplay, "目标帧率上限（解锁高刷）", CustomConfigCatalog.TARGET_FPS_NAMES);
+        spVsyncMode = addSpinnerRow(cDisplay, "帧同步策略（防掉帧卡顿）", CustomConfigCatalog.VSYNC_MODE_NAMES);
+        swRenderInterpolation = addSwitchRow(cDisplay, "高帧率动态补帧插值（丝滑动画与弹道）",
+                "在不改变原版 100Hz 物理机制的前提下，对植物/僵尸骨骼动画、子弹、阳光与小推车逐帧插值，让 90/120/144/165+ FPS 真正丝滑");
+        swShowFpsOverlay = addSwitchRow(cDisplay, "屏幕角落实时显示帧率（FPS / 帧耗时）",
+                "对局时显示在左下角，菜单界面显示在左上角，实时监控流畅度");
+        String displayInfo = detectDisplayRefreshSummary();
+        if (!displayInfo.isEmpty()) {
+            cDisplay.addView(makeNoteText(displayInfo));
+        }
+        panel.addView(cDisplay);
 
         // Card 2: Gameplay Mode
         LinearLayout c2 = makeCard("特殊玩法模式", "内置 5 种玩法预设引擎，可与自定义数值自由叠加", COLOR_CYAN);
@@ -2137,8 +2183,17 @@ public final class CustomSettingsDialog {
         try {
             // Tab 0
             swEnabled.setChecked(config.optBoolean("enabled", true));
-            swStretchFullscreen.setChecked(config.optBoolean("stretchFullscreen", true));
             swShowPlantStackHud.setChecked(config.optBoolean("showPlantStackHud", true));
+            int scaleMode = clampInt(config.optInt("displayScaleMode", 0), 0, CustomConfigCatalog.DISPLAY_SCALE_MODE_NAMES.length - 1);
+            spDisplayScaleMode.setSelection(scaleMode);
+            tvDisplayScaleDesc.setText(CustomConfigCatalog.DISPLAY_SCALE_MODE_DESCS[scaleMode]);
+            int sharpMode = clampInt(config.optInt("renderSharpness", 1), 0, CustomConfigCatalog.RENDER_SHARPNESS_NAMES.length - 1);
+            spRenderSharpness.setSelection(sharpMode);
+            tvSharpnessDesc.setText(CustomConfigCatalog.RENDER_SHARPNESS_DESCS[sharpMode]);
+            spTargetFps.setSelection(findTargetFpsIndex(config.optInt("targetFps", 120)));
+            spVsyncMode.setSelection(clampInt(config.optInt("vsyncMode", 0), 0, CustomConfigCatalog.VSYNC_MODE_NAMES.length - 1));
+            swRenderInterpolation.setChecked(config.optBoolean("renderInterpolation", true));
+            swShowFpsOverlay.setChecked(config.optBoolean("showFpsOverlay", true));
             int mode = clampInt(config.optInt("gameplayMode", 0), 0, CustomConfigCatalog.GAMEPLAY_MODE_NAMES.length - 1);
             spMode.setSelection(mode);
             tvModeDesc.setText(CustomConfigCatalog.GAMEPLAY_MODE_DESCS[mode]);
@@ -2268,7 +2323,17 @@ public final class CustomSettingsDialog {
 
         try {
             config.put("enabled", swEnabled.isChecked());
-            config.put("stretchFullscreen", swStretchFullscreen.isChecked());
+            int scaleModeOut = spDisplayScaleMode.getSelectedItemPosition();
+            config.put("displayScaleMode", scaleModeOut);
+            config.put("stretchFullscreen", scaleModeOut == 3);
+            config.put("renderSharpness", spRenderSharpness.getSelectedItemPosition());
+            int fpsIdx = spTargetFps.getSelectedItemPosition();
+            int fpsVal = (fpsIdx >= 0 && fpsIdx < CustomConfigCatalog.TARGET_FPS_VALUES.length)
+                    ? CustomConfigCatalog.TARGET_FPS_VALUES[fpsIdx] : 120;
+            config.put("targetFps", fpsVal);
+            config.put("vsyncMode", spVsyncMode.getSelectedItemPosition());
+            config.put("renderInterpolation", swRenderInterpolation.isChecked());
+            config.put("showFpsOverlay", swShowFpsOverlay.isChecked());
             config.put("showPlantStackHud", swShowPlantStackHud.isChecked());
             config.put("gameplayMode", spMode.getSelectedItemPosition());
             config.put("gameSpeed", ncGameSpeed.getDoubleOr(1.0));
@@ -3696,6 +3761,57 @@ public final class CustomSettingsDialog {
 
     private static int clampInt(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));
+    }
+
+    private static int findTargetFpsIndex(int targetFps) {
+        int[] vals = CustomConfigCatalog.TARGET_FPS_VALUES;
+        for (int i = 0; i < vals.length; i++) {
+            if (vals[i] == targetFps) return i;
+        }
+        if (targetFps <= 0) return vals.length - 1;
+        int bestIdx = 2; // 120 FPS default
+        int bestDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < vals.length; i++) {
+            if (vals[i] <= 0) continue;
+            int d = Math.abs(vals[i] - targetFps);
+            if (d < bestDiff) {
+                bestDiff = d;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private String detectDisplayRefreshSummary() {
+        try {
+            android.view.Display display = null;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                display = context.getDisplay();
+            }
+            if (display == null) {
+                android.view.WindowManager wm = (android.view.WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) display = wm.getDefaultDisplay();
+            }
+            if (display == null) return "";
+            float curHz = display.getRefreshRate();
+            float maxHz = curHz;
+            android.view.Display.Mode curMode = display.getMode();
+            android.view.Display.Mode[] modes = display.getSupportedModes();
+            if (curMode != null && modes != null) {
+                int cw = curMode.getPhysicalWidth();
+                int ch = curMode.getPhysicalHeight();
+                for (android.view.Display.Mode m : modes) {
+                    if (m.getPhysicalWidth() == cw && m.getPhysicalHeight() == ch && m.getRefreshRate() > maxHz) {
+                        maxHz = m.getRefreshRate();
+                    }
+                }
+            }
+            return String.format(java.util.Locale.US,
+                    "屏幕检测：当前 %.0f Hz / 最高支持 %.0f Hz（已启用安卓高刷自动请求 + GL 顶点合批加速）",
+                    curHz, maxHz);
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static long clampLong(long v, long lo, long hi) {

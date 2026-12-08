@@ -42,6 +42,7 @@
 #include <filesystem>
 #include <memory>
 #include <system_error>
+#include <thread>
 #include <tuple>
 #include <format>
 #include "FileSystem.h"
@@ -230,6 +231,12 @@ SexyAppBase::SexyAppBase()
 	mIsDrawing = false;
 	mLastDrawWasEmpty = false;
 	mLastTimeCheck = 0;
+	mLastTimeCheckNS = 0;
+	mNextRenderTimeNS = 0;
+	mFpsWindowStartNS = 0;
+	mFpsWindowFrames = 0;
+	mMeasuredFps = 0.0;
+	mMeasuredFrameMs = 0.0;
 	mUpdateMultiplier = 1;
 	mPaused = false;
 	mFastForwardToUpdateNum = 0;
@@ -417,11 +424,35 @@ SexyAppBase::~SexyAppBase()
 
 void SexyAppBase::ClearUpdateBacklog(bool relaxForASecond)
 {
-	mLastTimeCheck = static_cast<uint32_t>(SDL_GetTicks());
+	mLastTimeCheckNS = SDL_GetTicksNS();
+	mLastTimeCheck = static_cast<uint32_t>(mLastTimeCheckNS / 1000000ULL);
+	mNextRenderTimeNS = 0;
 	mUpdateFTimeAcc = 0.0;
 
 	if (relaxForASecond)
 		mRelaxUpdateBacklogCount = 1000;
+}
+
+void SexyAppBase::ApplySwapInterval()
+{
+#ifndef __EMSCRIPTEN__
+#ifndef __SWITCH__
+	int vsyncMode = PvzCustom::GetEffectiveVsyncMode();
+	if (vsyncMode == 0)
+	{
+		SDL_GL_SetSwapInterval(0);
+	}
+	else if (vsyncMode == 1)
+	{
+		if (!SDL_GL_SetSwapInterval(-1))
+			SDL_GL_SetSwapInterval(1);
+	}
+	else
+	{
+		SDL_GL_SetSwapInterval(1);
+	}
+#endif
+#endif
 }
 
 bool SexyAppBase::IsScreenSaver()
@@ -1707,7 +1738,34 @@ bool SexyAppBase::DrawDirtyStuff()
 		mLastDrawTick = aPreScreenBltTime;
 
 		if (drewScreen)
+		{
 			Redraw(nullptr);
+
+			// Measure real presented FPS with nanosecond precision
+			uint64_t aNowNS = SDL_GetTicksNS();
+			if (mFpsWindowStartNS == 0)
+			{
+				mFpsWindowStartNS = aNowNS;
+				mFpsWindowFrames = 1;
+			}
+			else
+			{
+				mFpsWindowFrames++;
+				uint64_t aElapsedNS = aNowNS - mFpsWindowStartNS;
+				if (aElapsedNS >= 250000000ULL)
+				{
+					double aInstFps = static_cast<double>(mFpsWindowFrames) * 1e9 / static_cast<double>(aElapsedNS);
+					if (mMeasuredFps <= 0.1)
+						mMeasuredFps = aInstFps;
+					else
+						mMeasuredFps = mMeasuredFps * 0.35 + aInstFps * 0.65;
+					mMeasuredFrameMs = (mMeasuredFps > 0.1) ? (1000.0 / mMeasuredFps) : 0.0;
+					PvzCustom::SetLivePerfStats(mMeasuredFps, mMeasuredFrameMs);
+					mFpsWindowStartNS = aNowNS;
+					mFpsWindowFrames = 0;
+				}
+			}
+		}
 
 		// This is our one UpdateFTimeAcc if we are vsynched
 		UpdateFTimeAcc();
@@ -2357,19 +2415,22 @@ void SexyAppBase::ProcessSafeDeleteList()
 
 void SexyAppBase::UpdateFTimeAcc()
 {
-	uint32_t aCurTime = static_cast<uint32_t>(SDL_GetTicks());
+	uint64_t aCurTimeNS = SDL_GetTicksNS();
 
-	if (mLastTimeCheck != 0)
+	if (mLastTimeCheckNS != 0)
 	{
-		int aDeltaTime = static_cast<int>(aCurTime - mLastTimeCheck);
+		double aDeltaMs = (aCurTimeNS >= mLastTimeCheckNS)
+			? (static_cast<double>(aCurTimeNS - mLastTimeCheckNS) / 1000000.0)
+			: 0.0;
 
-		mUpdateFTimeAcc = std::min(mUpdateFTimeAcc + aDeltaTime, 200.0);
+		mUpdateFTimeAcc = std::min(mUpdateFTimeAcc + aDeltaMs, 200.0);
 
 		if (mRelaxUpdateBacklogCount > 0)
-			mRelaxUpdateBacklogCount = std::max(mRelaxUpdateBacklogCount - aDeltaTime, 0);
+			mRelaxUpdateBacklogCount = std::max(mRelaxUpdateBacklogCount - static_cast<int>(aDeltaMs), 0);
 	}
 
-	mLastTimeCheck = aCurTime;
+	mLastTimeCheckNS = aCurTimeNS;
+	mLastTimeCheck = static_cast<uint32_t>(aCurTimeNS / 1000000ULL);
 }
 
 bool SexyAppBase::Process(bool allowSleep)
@@ -2484,7 +2545,10 @@ bool SexyAppBase::Process(bool allowSleep)
 
 		if (mUpdateAppState == UPDATESTATE_PROCESS_1)
 		{
-			if ((++mNonDrawCount < static_cast<int>(ceil(10 * mUpdateMultiplier))) || (!mLoaded))
+			const int aMaxNonDraw = mLoaded
+				? std::min(4, std::max(2, static_cast<int>(ceil(10 * mUpdateMultiplier))))
+				: static_cast<int>(ceil(10 * mUpdateMultiplier));
+			if ((++mNonDrawCount < aMaxNonDraw) || (!mLoaded))
 			{
 				bool doUpdate = false;
 
@@ -2583,27 +2647,100 @@ bool SexyAppBase::Process(bool allowSleep)
 
 			mNonDrawCount = 0;
 
-			if (mHasPendingDraw)
+			const int aTargetFps = PvzCustom::GetEffectiveTargetFps();
+			const bool aCanRenderSmooth = mLoaded && !mPaused && !mPlayingDemoBuffer && mActive && !mMinimized;
+			const bool aAllowInterp = aCanRenderSmooth && !IsGameplayPaused();
+			const uint64_t aNowNS = SDL_GetTicksNS();
+			const uint64_t aRenderIntervalNS = (aTargetFps > 0)
+				? static_cast<uint64_t>(1000000000.0 / static_cast<double>(aTargetFps))
+				: 0ULL;
+
+			bool aShouldDrawNow = false;
+			if (!mLoaded || mPlayingDemoBuffer || !mActive || mMinimized)
+			{
+				aShouldDrawNow = mHasPendingDraw;
+				PvzCustom::SetRenderInterpolationAlpha(1.0f, false);
+			}
+			else if (aTargetFps <= 0)
+			{
+				// Unlimited FPS mode: render every loop iteration with live sub-tick interpolation
+				if (!mHasPendingDraw && aCanRenderSmooth && mWidgetManager)
+				{
+					mWidgetManager->MarkAllDirty();
+					mHasPendingDraw = true;
+				}
+				aShouldDrawNow = mHasPendingDraw;
+				double aAlpha = (aFrameFTime > 0.0) ? std::clamp(mUpdateFTimeAcc / aFrameFTime, 0.0, 1.0) : 1.0;
+				PvzCustom::SetRenderInterpolationAlpha(static_cast<float>(aAlpha), aAllowInterp);
+			}
+			else
+			{
+				if (mNextRenderTimeNS == 0)
+					mNextRenderTimeNS = aNowNS;
+
+				// 150us lead tolerance eliminates single-frame deadline misses
+				if (aNowNS + 150000ULL >= mNextRenderTimeNS)
+				{
+					mNextRenderTimeNS += aRenderIntervalNS;
+					if (mNextRenderTimeNS + aRenderIntervalNS < aNowNS)
+						mNextRenderTimeNS = aNowNS + aRenderIntervalNS;
+
+					if (!mHasPendingDraw && aCanRenderSmooth && mWidgetManager)
+					{
+						mWidgetManager->MarkAllDirty();
+						mHasPendingDraw = true;
+					}
+					aShouldDrawNow = mHasPendingDraw;
+					double aAlpha = (aFrameFTime > 0.0) ? std::clamp(mUpdateFTimeAcc / aFrameFTime, 0.0, 1.0) : 1.0;
+					PvzCustom::SetRenderInterpolationAlpha(static_cast<float>(aAlpha), aAllowInterp);
+				}
+			}
+
+			if (aShouldDrawNow)
 			{
 				DrawDirtyStuff();
 			}
 			else
 			{
-				// Let us take into account the time it took to draw dirty stuff
-				int aTimeToNextFrame = static_cast<int>(aFrameFTime - mUpdateFTimeAcc);
-				if (aTimeToNextFrame > 0)
+				uint64_t aWaitLogicNS = (aFrameFTime > mUpdateFTimeAcc)
+					? static_cast<uint64_t>((aFrameFTime - mUpdateFTimeAcc) * 1000000.0)
+					: 0ULL;
+				uint64_t aWaitNS = aWaitLogicNS;
+				if (mLoaded && aTargetFps > 0 && aCanRenderSmooth && mNextRenderTimeNS > aNowNS)
+				{
+					uint64_t aWaitRenderNS = mNextRenderTimeNS - aNowNS;
+					if (aWaitNS == 0 || aWaitRenderNS < aWaitNS)
+						aWaitNS = aWaitRenderNS;
+				}
+				else if (!mActive || mMinimized)
+				{
+					aWaitNS = std::max<uint64_t>(aWaitNS, 16000000ULL);
+				}
+
+				if (aWaitNS > 0)
 				{
 					if (!allowSleep)
 						return false;
 
-					// Wait till next processing cycle
 					++mSleepCount;
 
 #ifndef __EMSCRIPTEN__
-					SDL_DelayNS(static_cast<Uint64>(aTimeToNextFrame) * 1000000ULL);
+					if (!mActive || mMinimized)
+					{
+						SDL_DelayNS(aWaitNS);
+					}
+					else
+					{
+						// Precision hybrid sleep: coarse OS sleep minus 1.4ms slack, then micro-yield to target NS
+						const uint64_t aWakeTargetNS = aNowNS + aWaitNS;
+						if (aWaitNS > 1600000ULL)
+							SDL_DelayNS(aWaitNS - 1400000ULL);
+						while (SDL_GetTicksNS() < aWakeTargetNS)
+							std::this_thread::yield();
+					}
 #endif
 
-					aCumSleepTime += aTimeToNextFrame;
+					aCumSleepTime += static_cast<int>(aWaitNS / 1000000ULL);
 				}
 			}
 		}

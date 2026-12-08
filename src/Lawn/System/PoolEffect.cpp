@@ -41,6 +41,7 @@ void PoolEffect::PoolEffectInitialize()
 
 	mApp = gLawnApp;
 	mPoolCounter = 0;
+	mLastCausticCounter = 0xFFFFFFFFu;
 
 	mCausticImage = std::make_unique<MemoryImage>(gSexyAppBase);
 	mCausticImage->mWidth = CAUSTIC_IMAGE_WIDTH;
@@ -129,6 +130,21 @@ void PoolEffect::UpdateWaterEffect()
 	}
 
 	++mCausticImage->mBitsChangedCount;
+}
+
+void PoolEffect::PrepareWaterTexture()
+{
+	if (!mCausticImage || !mApp)
+		return;
+	// Update caustic texture at most once per 2 logic ticks (50 Hz) instead of every rendered frame (120-240 Hz),
+	// and upload before the main scene batch starts to avoid mid-frame GL pipeline flushes.
+	if (mLastCausticCounter == 0xFFFFFFFFu || (mPoolCounter != mLastCausticCounter && (mPoolCounter - mLastCausticCounter) >= 2u))
+	{
+		UpdateWaterEffect();
+		mLastCausticCounter = mPoolCounter;
+		if (mApp->mGLInterface)
+			mApp->mGLInterface->CreateImageTexture(mCausticImage.get());
+	}
 }
 
 void PoolEffect::PoolEffectDraw(Sexy::Graphics* g, bool theIsNight)
@@ -270,8 +286,8 @@ void PoolEffect::PoolEffectDraw(Sexy::Graphics* g, bool theIsNight)
 		g->DrawTrianglesTex(IMAGE_POOL_BASE, aVertArray[0], 150);
 		g->DrawTrianglesTex(IMAGE_POOL_SHADING, aVertArray[1], 150);
 	}
-	//update positions
-	UpdateWaterEffect();
+	// Ensure water caustics are up to date (usually already pre-uploaded in Board::Draw)
+	PrepareWaterTexture();
 
 	//Send caustic effect tris to OpenGL (tex, verts, tris)
 	g->DrawTrianglesTex(mCausticImage.get(), aVertArray[2], 150);

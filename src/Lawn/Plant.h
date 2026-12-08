@@ -229,6 +229,17 @@ public:
 	int32_t                 mCustomSoundCooldown = 0;
 	int32_t                 mCustomParticleCooldown = 0;
 	bool                    mCustomHighSpeedAnim = false;
+	// POD cache for DrawCustomStackHud (avoids per-frame config/string/StringWidth rebuilds)
+	uint32_t                mHudCacheConfigRev = 0;
+	int32_t                 mHudCacheShot1 = -1;
+	int32_t                 mHudCacheShot2 = -1;
+	int32_t                 mHudCacheLaunchRate = -1;
+	int32_t                 mHudCacheBoxW = 0;
+	uint8_t                 mHudCacheVisible = 0;
+	uint8_t                 mHudCacheHasStacks = 0;
+	uint8_t                 mHudCacheLineCount = 0;
+	char                    mHudCacheText[3][32] = {};
+	uint32_t                mHudCacheColor[3] = {};
 
 public:
 	Plant();

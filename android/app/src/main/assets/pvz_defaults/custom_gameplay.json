@@ -1,6 +1,12 @@
 {
   "enabled": true,
-  "stretchFullscreen": true,
+  "stretchFullscreen": false,
+  "displayScaleMode": 0,
+  "renderSharpness": 1,
+  "targetFps": 120,
+  "vsyncMode": 0,
+  "renderInterpolation": true,
+  "showFpsOverlay": true,
   "gameplayMode": 0,
   "initialSun": -1,
   "unlimitedSun": false,

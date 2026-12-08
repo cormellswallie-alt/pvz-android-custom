@@ -56,6 +56,9 @@ public:
 	float               mAltitude;
 	MowerHeight         mMowerHeight;
 	int32_t             mLastPortalX;
+	float               mPrevPosX = 0.0f;
+	float               mPrevPosY = 0.0f;
+	bool                mHasPrevPos = false;
 
 public:
 	void                LawnMowerInitialize(int theRow);

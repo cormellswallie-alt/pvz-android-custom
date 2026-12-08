@@ -151,6 +151,10 @@ public:
 	std::vector<std::array<ZombieType, MAX_ZOMBIES_IN_WAVE>> mOverflowZombiesInWave;
 	std::vector<int32_t>				mCustomWaveExtraSpawnOverflow;
 	std::vector<QueuedCustomSpawn>		mQueuedCustomSpawns;
+	// Per-tick row-bucket zombie index for fast O(Z/6) projectile collision (kept before mPaused!)
+	std::vector<Zombie*>				mRowActiveZombies[MAX_GRID_SIZE_Y];
+	std::vector<Zombie*>				mBossActiveZombies;
+	uint32_t							mRowZombieCacheTick = 0xFFFFFFFFu;
 	bool							mPaused;
 	GridSquareType					mGridSquareType[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
 	int32_t							mGridCelLook[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];

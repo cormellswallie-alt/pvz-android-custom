@@ -40,9 +40,11 @@ public:
 	std::unique_ptr<Sexy::MemoryImage>	mCausticImage;
 	LawnApp*			mApp;
 	unsigned int		mPoolCounter;
+	unsigned int		mLastCausticCounter = 0xFFFFFFFFu;
 
 public:
 	void				PoolEffectInitialize();
+	void				PrepareWaterTexture();
 	void				PoolEffectDraw(Sexy::Graphics* g, bool theIsNight);
 	void				UpdateWaterEffect();
 	unsigned int		BilinearLookupFixedPoint(unsigned int u, unsigned int v);

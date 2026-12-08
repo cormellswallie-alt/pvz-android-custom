@@ -36,6 +36,9 @@ void LawnMower::LawnMowerInitialize(int theRow)
 	mBoard = mApp->mBoard;
 	mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_LAWN_MOWER, theRow, 0);
 	mPosY = mBoard->GetPosYBasedOnRow(mPosX + 40.0f, theRow) + 23.0f;
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mHasPrevPos = false;
 	mDead = false;
 	mMowerState = LawnMowerState::MOWER_READY;
 	mVisible = true;
@@ -178,6 +181,10 @@ void LawnMower::MowZombie(Zombie* theZombie)
 
 void LawnMower::Update()
 {
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mHasPrevPos = true;
+
 	if (mMowerState == LawnMowerState::MOWER_SQUISHED)
 	{
 		mSquishedCounter--;
@@ -277,6 +284,23 @@ void LawnMower::Draw(Graphics* g)
 {
 	if (!mVisible)
 		return;
+
+	struct ScopedTransShift {
+		Graphics* g; float ox, oy;
+		~ScopedTransShift() { g->mTransX = ox; g->mTransY = oy; }
+	} aTransGuard{ g, g->mTransX, g->mTransY };
+
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = mPosY - mPrevPosY;
+		if (std::abs(dx) < 120.0f && std::abs(dy) < 120.0f)
+		{
+			float aBack = 1.0f - PvzCustom::GetRenderInterpolationAlpha();
+			g->mTransX -= dx * aBack;
+			g->mTransY -= dy * aBack;
+		}
+	}
 
 	if (mMowerHeight != MowerHeight::MOWER_HEIGHT_UP_TO_LAND &&
 		mMowerHeight != MowerHeight::MOWER_HEIGHT_DOWN_TO_POOL &&

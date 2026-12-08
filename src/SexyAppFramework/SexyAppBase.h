@@ -239,6 +239,12 @@ public:
 	double					mPendingUpdatesAcc;
 	double					mUpdateFTimeAcc;
 	uint32_t				mLastTimeCheck;
+	uint64_t				mLastTimeCheckNS;
+	uint64_t				mNextRenderTimeNS;
+	uint64_t				mFpsWindowStartNS;
+	uint32_t				mFpsWindowFrames;
+	double					mMeasuredFps;
+	double					mMeasuredFrameMs;
 	uint32_t				mLastTime;
 	uint32_t				mLastUserInputTick;
 
@@ -548,6 +554,9 @@ public:
 
 	virtual bool			DrawDirtyStuff();
 	virtual void			Redraw(Rect* theClipRect);
+	virtual void			DrawDebugOverlay(class Graphics* g) {}
+	virtual bool			IsGameplayPaused() const { return mPaused; }
+	void					ApplySwapInterval();
 
 	// Properties access methods
 	bool					LoadProperties(const std::string& theFileName, bool required, bool checkSig);

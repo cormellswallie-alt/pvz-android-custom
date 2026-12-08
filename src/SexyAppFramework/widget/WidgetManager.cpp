@@ -476,6 +476,13 @@ bool WidgetManager::DrawScreen()
 
 	FlushDeferredOverlayWidgets(0x7FFFFFFF);
 
+	if (drewStuff && mApp)
+	{
+		Graphics aOverlayG(aScrG);
+		aOverlayG.Translate(-mMouseDestRect.mX, -mMouseDestRect.mY);
+		mApp->DrawDebugOverlay(&aOverlayG);
+	}
+
 	mCurG = nullptr;
 
 	return drewStuff;

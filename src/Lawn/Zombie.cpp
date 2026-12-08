@@ -163,6 +163,10 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	mRow = theRow;
 	mPosX = 780 + Rand(ZOMBIE_START_RANDOM_OFFSET);
 	mPosY = GetPosYBasedOnRow(theRow);
+	mPrevPosX = mPosX;
+	mPrevPosY = mPosY;
+	mPrevAltitude = 0.0f;
+	mHasPrevPos = false;
 	mVelX = 0.0f;
 	mVelZ = 0.0f;
 	mWidth = 120;
@@ -4410,6 +4414,11 @@ void Zombie::Update()
 
 	if (doUpdate)
 	{
+		mPrevPosX = mPosX;
+		mPrevPosY = mPosY;
+		mPrevAltitude = mAltitude;
+		mHasPrevPos = true;
+
 		if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_BURNED)
 		{
 			UpdateBurn();
@@ -6409,6 +6418,23 @@ void Zombie::Draw(Graphics* g)
 {
 	if (mZombieHeight == ZombieHeight::HEIGHT_GETTING_BUNGEE_DROPPED)
 		return;
+
+	struct ScopedTransShift {
+		Graphics* g; float ox, oy;
+		~ScopedTransShift() { g->mTransX = ox; g->mTransY = oy; }
+	} aTransGuard{ g, g->mTransX, g->mTransY };
+
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos && IsOnBoard() && mApp->mGameScene == GameScenes::SCENE_PLAYING)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = (mPosY - mAltitude) - (mPrevPosY - mPrevAltitude);
+		if (std::abs(dx) < 80.0f && std::abs(dy) < 80.0f)
+		{
+			float aBack = 1.0f - PvzCustom::GetRenderInterpolationAlpha();
+			g->mTransX -= dx * aBack;
+			g->mTransY -= dy * aBack;
+		}
+	}
 
 	ZombieDrawPosition aDrawPos;
 	GetDrawPos(aDrawPos);
@@ -9497,6 +9523,23 @@ bool Zombie::SetupDrawZombieWon(Graphics* g)
 
 void Zombie::DrawShadow(Graphics* g)
 {
+	struct ScopedTransShift {
+		Graphics* g; float ox, oy;
+		~ScopedTransShift() { g->mTransX = ox; g->mTransY = oy; }
+	} aTransGuard{ g, g->mTransX, g->mTransY };
+
+	if (PvzCustom::IsRenderInterpolationActive() && mHasPrevPos && IsOnBoard() && mApp->mGameScene == GameScenes::SCENE_PLAYING)
+	{
+		float dx = mPosX - mPrevPosX;
+		float dy = mPosY - mPrevPosY;
+		if (std::abs(dx) < 80.0f && std::abs(dy) < 80.0f)
+		{
+			float aBack = 1.0f - PvzCustom::GetRenderInterpolationAlpha();
+			g->mTransX -= dx * aBack;
+			g->mTransY -= dy * aBack;
+		}
+	}
+
 	ZombieDrawPosition aDrawPos;
 	GetDrawPos(aDrawPos);
 	if (mApp->mGameScene == GameScenes::SCENE_ZOMBIES_WON && !SetupDrawZombieWon(g))

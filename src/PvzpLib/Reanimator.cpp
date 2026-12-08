@@ -29,6 +29,7 @@
 #include "ReanimAtlas.h"
 #include "EffectSystem.h"
 #include "../GameConstants.h"
+#include "../Custom/CustomConfig.h"
 #include "graphics/Font.h"
 #include "misc/PerfTimer.h"
 #include "graphics/MemoryImage.h"
@@ -902,7 +903,7 @@ void Reanimation::GetTrackMatrix(int theTrackIndex, SexyTransform2D& theMatrix)
 	SexyMatrix3Translation(theMatrix, aTrackInstance->mShakeX - 0.5f, aTrackInstance->mShakeY - 0.5f);  // apply track shake
 }
 
-void Reanimation::GetFrameTime(ReanimatorFrameTime* theFrameTime)
+void Reanimation::GetFrameTimeAt(float theAnimTime, ReanimatorFrameTime* theFrameTime)
 {
 	PVZP_ASSERT(mFrameStart + mFrameCount <= mDefinition->mTracks.tracks[0].mTransforms.count);
 	int aFrameCount;
@@ -911,7 +912,8 @@ void Reanimation::GetFrameTime(ReanimatorFrameTime* theFrameTime)
 		aFrameCount = mFrameCount;
 	else
 		aFrameCount = mFrameCount - 1;
-	float aAnimPosition = mFrameStart + mAnimTime * aFrameCount;
+	float aClampedTime = std::clamp(theAnimTime, 0.0f, 1.0f);
+	float aAnimPosition = mFrameStart + aClampedTime * aFrameCount;
 	float aAnimFrameBefore = floor(aAnimPosition);
 	theFrameTime->mFraction = aAnimPosition - aAnimFrameBefore;
 	theFrameTime->mAnimFrameBeforeInt = FloatRoundToInt(aAnimFrameBefore);
@@ -925,6 +927,11 @@ void Reanimation::GetFrameTime(ReanimatorFrameTime* theFrameTime)
 	PVZP_ASSERT(theFrameTime->mAnimFrameBeforeInt >= 0 && theFrameTime->mAnimFrameAfterInt < mDefinition->mTracks.tracks[0].mTransforms.count);
 }
 
+void Reanimation::GetFrameTime(ReanimatorFrameTime* theFrameTime)
+{
+	GetFrameTimeAt(mAnimTime, theFrameTime);
+}
+
 void Reanimation::DrawRenderGroup(Graphics* g, int theRenderGroup)
 {
 	if (mDead)
@@ -934,7 +941,36 @@ void Reanimation::DrawRenderGroup(Graphics* g, int theRenderGroup)
 
 	PvzpTriangleGroup aTriangleGroup;
 	ReanimatorFrameTime aFrameTime;
-	GetFrameTime(&aFrameTime);
+	float aDrawAnimTime = mAnimTime;
+	if (PvzCustom::IsRenderInterpolationActive() && mLastFrameTime >= 0.0f && mAnimRate != 0.0f && mFrameCount > 1)
+	{
+		float aAlpha = PvzCustom::GetRenderInterpolationAlpha();
+		if (mAnimRate > 0.0f)
+		{
+			float aDelta = mAnimTime - mLastFrameTime;
+			if (aDelta < -0.5f && (mLoopType == ReanimLoopType::REANIM_LOOP || mLoopType == ReanimLoopType::REANIM_LOOP_FULL_LAST_FRAME))
+				aDelta += 1.0f;
+			if (aDelta > 0.0f && aDelta < 0.45f)
+			{
+				aDrawAnimTime = mLastFrameTime + aDelta * aAlpha;
+				if (aDrawAnimTime >= 1.0f)
+					aDrawAnimTime -= 1.0f;
+			}
+		}
+		else
+		{
+			float aDelta = mLastFrameTime - mAnimTime;
+			if (aDelta < -0.5f && (mLoopType == ReanimLoopType::REANIM_LOOP || mLoopType == ReanimLoopType::REANIM_LOOP_FULL_LAST_FRAME))
+				aDelta += 1.0f;
+			if (aDelta > 0.0f && aDelta < 0.45f)
+			{
+				aDrawAnimTime = mLastFrameTime - aDelta * aAlpha;
+				if (aDrawAnimTime < 0.0f)
+					aDrawAnimTime += 1.0f;
+			}
+		}
+	}
+	GetFrameTimeAt(aDrawAnimTime, &aFrameTime);
 	for (int aTrackIndex = 0; aTrackIndex < mDefinition->mTracks.count; aTrackIndex++)
 	{
 		ReanimatorTrackInstance* aTrackInstance = &mTrackInstances[aTrackIndex];

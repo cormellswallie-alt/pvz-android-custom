@@ -18,9 +18,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -31,6 +34,7 @@ import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONObject;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
@@ -43,6 +47,8 @@ public class PvZPortableActivity extends SDLActivity {
     public static final String EXTRA_SAVE_DIR = "pvz_save_dir";
 
     private OnBackInvokedCallback mBackCallback;
+    private SurfaceHolder.Callback mRefreshSurfaceCallback;
+    private float mDesiredSurfaceHz = 120.0f;
     private File mActiveResDir;
     private File mActiveSaveDir;
     private String mActivePackId;
@@ -95,6 +101,8 @@ public class PvZPortableActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         enableDisplayCutoutFullscreen();
         hideSystemUI();
+        applyPreferredRefreshRateFromConfig();
+        attachRefreshRateSurfaceHook();
         setupImeLayoutAdjustment();
         setupCustomFloatingButton();
 
@@ -140,9 +148,18 @@ public class PvZPortableActivity extends SDLActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        applyPreferredRefreshRateFromConfig();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemUI();
+        if (hasFocus) {
+            hideSystemUI();
+            applyPreferredRefreshRateFromConfig();
+        }
     }
 
     @Override
@@ -152,11 +169,144 @@ public class PvZPortableActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (mRefreshSurfaceCallback != null && mSurface != null && mSurface.getHolder() != null) {
+            mSurface.getHolder().removeCallback(mRefreshSurfaceCallback);
+            mRefreshSurfaceCallback = null;
+        }
         if (mBackCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(mBackCallback);
             mBackCallback = null;
         }
         super.onDestroy();
+    }
+
+    private Display getCurrentDisplaySafely() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Display d = getDisplay();
+            if (d != null) return d;
+        }
+        WindowManager wm = getWindowManager();
+        return wm != null ? wm.getDefaultDisplay() : null;
+    }
+
+    private void applyPreferredRefreshRateFromConfig() {
+        try {
+            JSONObject cfg = CustomConfigBridge.loadConfig(this, false);
+            applyPreferredRefreshRate(cfg.optInt("targetFps", 120));
+        } catch (Throwable t) {
+            applyPreferredRefreshRate(120);
+        }
+    }
+
+    public void applyPreferredRefreshRate(int targetFps) {
+        try {
+            Window window = getWindow();
+            Display display = getCurrentDisplaySafely();
+            if (window == null || display == null) return;
+
+            Display.Mode current = display.getMode();
+            Display.Mode[] modes = display.getSupportedModes();
+            Display.Mode bestMode = current;
+            float maxRate = current != null ? current.getRefreshRate() : 60.0f;
+
+            if (current != null && modes != null && modes.length > 0) {
+                int curW = current.getPhysicalWidth();
+                int curH = current.getPhysicalHeight();
+                for (Display.Mode m : modes) {
+                    if (m.getPhysicalWidth() == curW && m.getPhysicalHeight() == curH) {
+                        if (m.getRefreshRate() > maxRate) {
+                            maxRate = m.getRefreshRate();
+                        }
+                    }
+                }
+
+                // Target highest Hz for unlimited (0) or >= maxRate; else lowest supported Hz >= targetFps
+                boolean wantMax = (targetFps <= 0) || (targetFps >= Math.round(maxRate));
+                Display.Mode candidate = null;
+                for (Display.Mode m : modes) {
+                    if (m.getPhysicalWidth() != curW || m.getPhysicalHeight() != curH) continue;
+                    float r = m.getRefreshRate();
+                    if (wantMax) {
+                        if (candidate == null || r > candidate.getRefreshRate()) {
+                            candidate = m;
+                        }
+                    } else {
+                        if (r >= targetFps - 1.5f) {
+                            if (candidate == null || r < candidate.getRefreshRate()) {
+                                candidate = m;
+                            }
+                        }
+                    }
+                }
+                if (candidate == null) {
+                    for (Display.Mode m : modes) {
+                        if (m.getPhysicalWidth() != curW || m.getPhysicalHeight() != curH) continue;
+                        if (candidate == null || m.getRefreshRate() > candidate.getRefreshRate()) {
+                            candidate = m;
+                        }
+                    }
+                }
+                if (candidate != null) {
+                    bestMode = candidate;
+                }
+            }
+
+            float chosenHz = bestMode != null ? bestMode.getRefreshRate() : maxRate;
+            mDesiredSurfaceHz = chosenHz;
+
+            WindowManager.LayoutParams lp = window.getAttributes();
+            boolean changed = false;
+            if (bestMode != null && lp.preferredDisplayModeId != bestMode.getModeId()) {
+                lp.preferredDisplayModeId = bestMode.getModeId();
+                changed = true;
+            }
+            if (Math.abs(lp.preferredRefreshRate - chosenHz) > 0.5f) {
+                lp.preferredRefreshRate = chosenHz;
+                changed = true;
+            }
+            if (changed) {
+                window.setAttributes(lp);
+                Log.i(TAG, "Requested high refresh rate mode: " + chosenHz + "Hz (targetFps=" + targetFps + ")");
+            }
+
+            applySurfaceFrameRate(chosenHz);
+        } catch (Throwable t) {
+            Log.w(TAG, "applyPreferredRefreshRate failed: " + t.getMessage());
+        }
+    }
+
+    private void attachRefreshRateSurfaceHook() {
+        if (mSurface == null || mSurface.getHolder() == null) return;
+        if (mRefreshSurfaceCallback != null) return;
+        mRefreshSurfaceCallback = new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                applySurfaceFrameRate(mDesiredSurfaceHz);
+            }
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                applySurfaceFrameRate(mDesiredSurfaceHz);
+            }
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {}
+        };
+        mSurface.getHolder().addCallback(mRefreshSurfaceCallback);
+    }
+
+    private void applySurfaceFrameRate(float desiredHz) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        try {
+            if (mSurface == null || mSurface.getHolder() == null) return;
+            Surface s = mSurface.getHolder().getSurface();
+            if (s == null || !s.isValid()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                s.setFrameRate(desiredHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+            } else {
+                s.setFrameRate(desiredHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable t) {
+            Log.d(TAG, "Surface.setFrameRate skipped: " + t.getMessage());
+        }
     }
 
     private void setupCustomFloatingButton() {
