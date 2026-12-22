@@ -9,8 +9,21 @@
 #include <string>
 #include "CustomConfig.h"
 
+#ifdef PVZP_VULKAN
+#include "graphics/VkRenderer.h"
+#endif
 extern "C"
 {
+
+JNIEXPORT jboolean JNICALL
+Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeUsingVulkan(JNIEnv*, jclass)
+{
+#ifdef PVZP_VULKAN
+    return Sexy::Vulkan::active() ? JNI_TRUE : JNI_FALSE;
+#else
+    return JNI_FALSE;
+#endif
+}
 
 JNIEXPORT jboolean JNICALL
 Java_io_github_wszqkzqk_pvzportable_CustomConfigBridge_nativeApplyConfigJson(

@@ -166,6 +166,7 @@ struct CustomGameplayConfig
 	bool enabled = true;
 	bool stretchFullscreen = false;     // 兼容旧配置标志（displayScaleMode == 3 时为 true）
 	int32_t displayScaleMode = 0;       // 0=智能宽屏16:10(推荐), 1=舒适宽屏16:9, 2=原版4:3(零拉伸), 3=全屏铺满拉伸
+	int32_t renderBackend = 0; // 0 Vulkan with fallback, 1 GLES
 	int32_t renderSharpness = 1;        // 0=关闭(原版柔化), 1=标准高清锐化(推荐), 2=超清强锐化(CAS), 3=极致像素锐利
 	int32_t targetFps = 120;            // 0=无上限(解锁极限帧率), 30..1000=目标帧率(默认120)
 	int32_t vsyncMode = 0;              // 0=低延迟高精度限帧(推荐), 1=自适应垂直同步, 2=强制垂直同步

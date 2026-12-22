@@ -508,6 +508,7 @@ bool ParseConfigJson(const std::string& jsonStr, CustomGameplayConfig& out)
 		if (key == "enabled" && p.ParseBool(bVal)) parsed.enabled = bVal;
 		else if (key == "stretchFullscreen" && p.ParseBool(bVal)) { parsed.stretchFullscreen = bVal; hasStretchFullscreenKey = true; legacyStretchVal = bVal; }
 		else if (key == "displayScaleMode" && p.ParseNumber(dVal)) { parsed.displayScaleMode = SafeRoundI32(dVal, 0, 3); hasDisplayScaleModeKey = true; }
+		else if (key == "renderBackend" && p.ParseNumber(dVal)) parsed.renderBackend = SafeRoundI32(dVal, 0, 1);
 		else if (key == "renderSharpness" && p.ParseNumber(dVal)) parsed.renderSharpness = SafeRoundI32(dVal, 0, 3);
 		else if (key == "targetFps" && p.ParseNumber(dVal)) parsed.targetFps = SafeRoundI32(dVal, 0, 1000);
 		else if (key == "vsyncMode" && p.ParseNumber(dVal)) parsed.vsyncMode = SafeRoundI32(dVal, 0, 2);
@@ -757,6 +758,7 @@ std::string SerializeConfigJson(const CustomGameplayConfig& c)
 	os << "  \"enabled\": " << (c.enabled ? "true" : "false") << ",\n";
 	os << "  \"stretchFullscreen\": " << (c.stretchFullscreen ? "true" : "false") << ",\n";
 	os << "  \"displayScaleMode\": " << c.displayScaleMode << ",\n";
+	os << "  \"renderBackend\": " << c.renderBackend << ",\n";
 	os << "  \"renderSharpness\": " << c.renderSharpness << ",\n";
 	os << "  \"targetFps\": " << c.targetFps << ",\n";
 	os << "  \"vsyncMode\": " << c.vsyncMode << ",\n";

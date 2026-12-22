@@ -251,6 +251,26 @@ elseif (NINTENDO_SWITCH)
 	)
 elseif (ANDROID)
 	target_link_libraries(pvz-portable PRIVATE GLESv2 EGL android log)
+	option(PVZP_ENABLE_VULKAN "Android Vulkan renderer (GLES fallback remains available)" ON)
+	if(PVZP_ENABLE_VULKAN)
+		find_program(PVZP_GLSLC NAMES glslc HINTS
+			"${ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
+			"${CMAKE_ANDROID_NDK}/shader-tools/linux-x86_64"
+			"${ANDROID_NDK}/shader-tools/linux-x86_64"
+			"${ANDROID_NDK}/shader-tools/darwin-x86_64"
+			"${ANDROID_NDK}/shader-tools/windows-x86_64"
+			NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+		foreach(shader IN ITEMS sprite.vert mesh.vert scene.frag particles.comp)
+			set(input "${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/graphics/vk/${shader}")
+			set(output "${CMAKE_CURRENT_BINARY_DIR}/${shader}.inc")
+			add_custom_command(OUTPUT "${output}" COMMAND "${PVZP_GLSLC}"
+				--target-env=vulkan1.0 -mfmt=c -O "${input}" -o "${output}" DEPENDS "${input}" VERBATIM)
+			target_sources(pvz-portable PRIVATE "${output}")
+		endforeach()
+		target_include_directories(pvz-portable PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+		target_compile_definitions(pvz-portable PRIVATE PVZP_VULKAN=1)
+		target_link_libraries(pvz-portable PRIVATE vulkan)
+	endif()
 	set_target_properties(pvz-portable PROPERTIES OUTPUT_NAME "main")
 elseif (IOS)
 	target_link_libraries(pvz-portable PRIVATE

@@ -30,6 +30,10 @@
 #include "graphics/GLPlatform.h"
 #include "widget/WidgetManager.h"
 
+#ifdef PVZP_VULKAN
+#include "graphics/VkRenderer.h"
+#endif
+#include "Custom/CustomConfig.h"
 using namespace Sexy;
 
 void SexyAppBase::MakeWindow()
@@ -56,6 +60,19 @@ void SexyAppBase::MakeWindow()
 		SDL_WindowFlags winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE
 			| SDL_WINDOW_HIGH_PIXEL_DENSITY | (!mIsWindowed ? SDL_WINDOW_FULLSCREEN : 0);
 
+#ifdef PVZP_VULKAN
+		if (PvzCustom::GetActiveConfig().renderBackend == 0)
+		{
+			SDLWindowPtr candidate(SDL_CreateWindow(mTitle.c_str(), mWidth, mHeight,
+				(winFlags & ~SDL_WINDOW_OPENGL) | SDL_WINDOW_VULKAN), &SDL_DestroyWindow);
+			if (candidate && Vulkan::start(candidate.get(), mWidth, mHeight, PvzCustom::GetEffectiveVsyncMode()))
+				mWindow = std::move(candidate);
+			else
+				SDL_Log("Vulkan unavailable, retrying with OpenGL ES 2.0");
+		}
+		if (!mWindow)
+		{
+#endif
 		// Try OpenGL ES 2.0 first (Linux, most Windows drivers, ANGLE, etc.)
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -108,6 +125,9 @@ void SexyAppBase::MakeWindow()
 		mWindow = std::move(window);
 		mContext = std::move(context);
 		ApplySwapInterval();
+#ifdef PVZP_VULKAN
+		}
+#endif
 	}
 
 	if (mGLInterface == nullptr)

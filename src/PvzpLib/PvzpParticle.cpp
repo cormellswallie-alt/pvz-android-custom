@@ -1023,6 +1023,14 @@ void RenderParticle(Graphics* g, PvzpParticle* theParticle, const Color& theColo
 	}
 	else
 	{
+#ifdef PVZP_VULKAN
+		// A second additive pass must stay adjacent to its normal pass.
+		if (!aEmitter->mExtraAdditiveDrawOverride &&
+			theTriangleGroup->TryInstance(g, aImage, aSrcRect, g->mClipRect, theColor, aDrawMode,
+			theParams->mPosX, theParams->mPosY, aSrcRect.mWidth * 0.5f * theParams->mParticleScale,
+			aSrcRect.mHeight * 0.5f * theParams->mParticleStretch * theParams->mParticleScale,
+			theParams->mSpinPosition, 0, true)) return;
+#endif
 		SexyMatrix3 aTransform;
 		PvzpScaleRotateTransformMatrix(
 			aTransform,

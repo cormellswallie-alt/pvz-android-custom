@@ -27,6 +27,7 @@ public final class CustomConfigBridge {
     private CustomConfigBridge() {}
 
     // Native JNI methods exported from libmain.so
+    public static native boolean nativeUsingVulkan();
     public static native boolean nativeApplyConfigJson(String jsonStr);
     public static native String nativeGetConfigJson();
     public static native void nativeAddSun(long amount);
@@ -54,6 +55,7 @@ public final class CustomConfigBridge {
             obj.put("enabled", true);
             obj.put("stretchFullscreen", false);
             obj.put("displayScaleMode", 0);
+            obj.put("renderBackend", 0);
             obj.put("renderSharpness", 1);
             obj.put("targetFps", 120);
             obj.put("vsyncMode", 0);

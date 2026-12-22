@@ -46,6 +46,10 @@ public:
 	PvzpTriangleGroup();
 	void                        DrawGroup(Graphics* g);
 	void                        AddTriangle(Graphics* g, Image* theImage, const SexyMatrix3& theMatrix, const Rect& theClipRect, const Color& theColor, int theDrawMode, const Rect& theSrcRect);
+#ifdef PVZP_VULKAN
+    bool TryInstance(Graphics*, Image*, const Rect&, const Rect&, const Color&, int,
+        float cx, float cy, float ax, float ay, float bx, float by, bool particle);
+#endif
 	int                         AppendTriangleDrawMode(int theDrawMode);
 };
 

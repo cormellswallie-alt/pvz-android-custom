@@ -25,6 +25,9 @@
 #include <SDL3/SDL.h>
 
 #include "graphics/GLInterface.h"
+#ifdef PVZP_VULKAN
+#include "graphics/VkRenderer.h"
+#endif
 #include "graphics/GLImage.h"
 #include "graphics/Graphics.h"
 #include "graphics/MemoryImage.h"
@@ -231,6 +234,21 @@ static void GfxApplyState(const GfxDrawState& state)
 static void GfxSubmit()
 {
 	if (gDrawCommands.empty()) return;
+#ifdef PVZP_VULKAN
+	if (Vulkan::active())
+	{
+		for (const auto& cmd : gDrawCommands)
+		{
+			const auto& s = cmd.state;
+			Vulkan::draw(gVertices.data() + cmd.first, cmd.count, cmd.mode == GL_LINE_STRIP,
+				s.useTexture ? s.texture : 0, s.mixedBlend ? 2 : (s.blendDst == GL_ONE),
+				s.filter == GL_LINEAR, s.clampUv, gCachedSharpnessMode);
+		}
+		gDrawCommands.clear();
+		gNumVertices = 0;
+		return;
+	}
+#endif
 
 	glBindBuffer(GL_ARRAY_BUFFER, gVbo);
 	GLsizeiptr byteSize = static_cast<GLsizeiptr>(sizeof(GLVertex) * gNumVertices);
@@ -273,6 +291,11 @@ static void GfxFlush()
 	GfxEnd();
 	GfxSubmit();
 }
+
+#ifdef PVZP_VULKAN
+void Sexy::Vulkan::drainLegacy() { GfxFlush(); }
+int Sexy::Vulkan::sharpness() { return gCachedSharpnessMode; }
+#endif
 
 static void GfxEnsureSpace(int theAdditional)
 {
@@ -553,6 +576,9 @@ static void CopyImageToTexture8888(MemoryImage *img, int offx, int offy,
 			memcpy(dst + pitch * y, lastRow, pitch * sizeof(uint32_t));
 	}
 
+#ifdef PVZP_VULKAN
+	if (Vulkan::active()) return; // caller consumes the converted, edge-padded pixels
+#endif
 	if (create)
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, pitch, dstH, 0, GL_RGBA, GL_UNSIGNED_BYTE, dst);
 	else
@@ -800,6 +826,13 @@ void TextureData::ReleaseTextures()
 	gAppliedTextureValid = false;
 	for (auto &piece : mTextures)
 	{
+#ifdef PVZP_VULKAN
+		if (Vulkan::active())
+		{
+			Vulkan::release(piece.mTexture);
+			continue;
+		}
+#endif
 		InvalidateTexFilterCache(piece.mTexture);
 		glDeleteTextures(1, &piece.mTexture);
 	}
@@ -889,6 +922,22 @@ void TextureData::CreateTextures(MemoryImage *theImage)
 		for (int x = 0; x < aWidth; x += mTexPieceWidth, idx++)
 		{
 			TextureDataPiece &piece = mTextures[idx];
+#ifdef PVZP_VULKAN
+			if (Vulkan::active())
+			{
+				const int w = std::min(aWidth - x, piece.mWidth), h = std::min(aHeight - y, piece.mHeight);
+				const size_t count = size_t(piece.mWidth) * piece.mHeight;
+				if (createTextures) mTexMemSize += count * 4;
+				CopyImageToTexture8888(theImage, x, y, w, h, piece.mWidth, piece.mHeight,
+					w < piece.mWidth, h < piece.mHeight, createTextures);
+				if (aFormat == PixelFormat_A4R4G4B4)
+					for (size_t k = 0; k < count; ++k)
+						gUploadScratch8888[k] = ((gUploadScratch8888[k] >> 4) & 0x0f0f0f0fu) * 17;
+				piece.mTexture = Vulkan::upload(piece.mTexture, piece.mWidth, piece.mHeight,
+					gUploadScratch8888.data(), (theImage->mRenderFlags & RenderImageFlag_Repeat) != 0);
+				continue;
+			}
+#endif
 			if (createTextures)
 			{
 				glGenTextures(1, &piece.mTexture);
@@ -1015,6 +1064,19 @@ void TextureData::Blt(float theX, float theY, const Rect& theSrcRect, const Colo
 			GLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb, &texW, &texH);
 			float x = dstX, y = dstY;
 
+#ifdef PVZP_VULKAN
+			if (Vulkan::active())
+			{
+				GfxFlush();
+				const float hw = w * 0.5f, hh = h * 0.5f;
+				Vulkan::Sprite sprite{{hw, 0, 0, hh}, {x+hw, y+hh}, aColor, 0,
+					{u1, v1, u2, v2}, {uvb[0], uvb[1], uvb[2], uvb[3]}};
+				Vulkan::sprite(sprite, tex, gDrawState.blendDst == GL_ONE, gLinearFilter,
+					true, gCachedSharpnessMode, false);
+				srcX += w; dstX += w;
+				continue;
+			}
+#endif
 			GLVertex v0 = { x,     y,     0, aColor, u1, v1, uvb[0], uvb[1], uvb[2], uvb[3] };
 			GLVertex v1v = { x,     y + h, 0, aColor, u1, v2, uvb[0], uvb[1], uvb[2], uvb[3] };
 			GLVertex v2v = { x + w, y,     0, aColor, u2, v1, uvb[0], uvb[1], uvb[2], uvb[3] };
@@ -1337,6 +1399,9 @@ GLInterface::~GLInterface()
 		delete img->mRenderData;
 		img->mRenderData = nullptr;
 	}
+#ifdef PVZP_VULKAN
+	if (Vulkan::active()) Vulkan::shutdown();
+#endif
 }
 
 void GLInterface::SetDrawMode(int theDrawMode)
@@ -1424,12 +1489,18 @@ void GLInterface::UpdateViewport()
 	gCachedSharpnessMode = PvzCustom::GetEffectiveRenderSharpness();
 	gAppliedSharpMode = -1;
 
+#ifdef PVZP_VULKAN
+	if (Vulkan::active()) Vulkan::viewport(vx, vy, vw, vh, width, height);
+	else
+#endif
+	{
 	// Clear full framebuffer before applying viewport so toggling modes never leaves artifacts
 	glViewport(0, 0, width, height);
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT);
 
 	glViewport(vx, vy, vw, vh);
+	}
 	mPresentationRect = Rect(
 		windowWidth * vx / width,
 		windowHeight * vy / height,
@@ -1447,6 +1518,12 @@ void GLInterface::RefreshSharpnessState()
 bool GLInterface::Init()
 {
 	GfxFlush();
+	int aMaxSize;
+#ifdef PVZP_VULKAN
+	if (Vulkan::active()) aMaxSize = Vulkan::maxTextureSize();
+	else
+#endif
+	{
 	PlatformGLInit();
 
 	gProgram = shaderLoad(SHADER_CODE);
@@ -1473,8 +1550,8 @@ bool GLInterface::Init()
 	glVertexAttribPointer(3, 4, GL_FLOAT,         GL_FALSE, sizeof(GLVertex), (const void*)offsetof(GLVertex, uvMinU));
 	glEnableVertexAttribArray(3);
 
-	int aMaxSize;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &aMaxSize);
+	}
 	MAX_TEXTURE_SIZE = aMaxSize;
 
 	// Query real display refresh rate for frame-pacing heuristics
@@ -1494,8 +1571,13 @@ bool GLInterface::Init()
 	}
 #endif
 
-	glClearColor(0, 0, 0, 1);
-	glClear(GL_COLOR_BUFFER_BIT);
+#ifdef PVZP_VULKAN
+	if (!Vulkan::active())
+#endif
+	{
+		glClearColor(0, 0, 0, 1);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
 
 	gMinTextureWidth  = 8;
 	gMinTextureHeight = 8;
@@ -1506,6 +1588,11 @@ bool GLInterface::Init()
 	gCachedSharpnessMode = PvzCustom::GetEffectiveRenderSharpness();
 	gTexFilterCache.clear();
 
+	gDrawState = {};
+#ifdef PVZP_VULKAN
+	if (!Vulkan::active())
+#endif
+	{
 	glUseProgram(gProgram);
 	float ortho[16];
 	MakeOrthoMatrix(0, (float)mWidth, (float)mHeight, 0, -10, 10, ortho);
@@ -1517,7 +1604,6 @@ bool GLInterface::Init()
 	float initSharp[4]   = { static_cast<float>((gCachedSharpnessMode == 3) ? 0 : gCachedSharpnessMode), 1.0f, 1.0f, 1.0f };
 	glUniform4fv(gUfTexMetrics, 1, initMetrics);
 	glUniform4fv(gUfSharpParams, 1, initSharp);
-	gDrawState = {};
 	gAppliedStateValid = false;
 	gAppliedTextureValid = false;
 	gAppliedSharpMode = -1;
@@ -1529,6 +1615,7 @@ bool GLInterface::Init()
 	glDisable(GL_FRAMEBUFFER_SRGB); // Prevent double gamma correction (already sRGB passthrough)
 	glGetError(); // clear GL_INVALID_ENUM on pure GLES implementations
 
+	}
 	mRGBBits   = 32;
 	mRedBits   = 8; mGreenBits = 8; mBlueBits  = 8;
 	mRedShift  = 0; mGreenShift = 8; mBlueShift = 16;
@@ -1570,6 +1657,9 @@ bool GLInterface::PreDraw()
 void GLInterface::Flush()
 {
 	GfxFlush();
+#ifdef PVZP_VULKAN
+	if (Vulkan::active()) { Vulkan::present(); return; }
+#endif
 #ifdef __SWITCH__
 	eglSwapBuffers(mApp->mWindow, mApp->mSurface);
 #else
@@ -1616,6 +1706,18 @@ bool GLInterface::RecoverBits(MemoryImage* theImage)
 			int w = std::min(theImage->mWidth  - offx, piece.mWidth);
 			int h = std::min(theImage->mHeight - offy, piece.mHeight);
 
+#ifdef PVZP_VULKAN
+			if (Vulkan::active())
+			{
+				std::vector<uint32_t> pixels(size_t(piece.mWidth) * piece.mHeight);
+				if (!Vulkan::read(piece.mTexture, piece.mWidth, piece.mHeight, pixels.data())) return false;
+				auto* dst = theImage->GetBits() + offy * theImage->GetWidth() + offx;
+				for (int y = 0; y < h; ++y)
+					for (int x = 0; x < w; ++x)
+						dst[y * theImage->GetWidth() + x] = RgbaToArgb(pixels[y * piece.mWidth + x]);
+				continue;
+			}
+#endif
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, piece.mTexture);
 

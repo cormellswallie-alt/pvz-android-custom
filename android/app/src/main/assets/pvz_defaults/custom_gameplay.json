@@ -2,6 +2,7 @@
   "enabled": true,
   "stretchFullscreen": false,
   "displayScaleMode": 0,
+  "renderBackend": 0,
   "renderSharpness": 1,
   "targetFps": 120,
   "vsyncMode": 0,

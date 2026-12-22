@@ -31,6 +31,11 @@
 #include "graphics/GLImage.h"
 #include "graphics/GLInterface.h"
 
+#ifdef PVZP_VULKAN
+#include "graphics/VkRenderer.h"
+#include <cmath>
+#endif
+
 EffectSystem* gEffectSystem = nullptr;
 
 EffectSystem::~EffectSystem()
@@ -414,10 +419,50 @@ void PvzpTriangleGroup::DrawGroup(Graphics* g)
 	}
 }
 
+#ifdef PVZP_VULKAN
+// Compact screen-space quads only. Keep the legacy CPU clipper for boundary
+// intersections, split textures and off-screen MemoryImage rendering.
+bool PvzpTriangleGroup::TryInstance(Graphics* g, Image* image, const Rect& src, const Rect& clip,
+    const Color& color, int mode, float cx, float cy, float ax, float ay, float bx, float by, bool particle)
+{
+    if (!Vulkan::active() || !GLImage::Check3D(g->mDestImage) || src.mWidth <= 0 || src.mHeight <= 0)
+        return false;
+    const float x = cx - 0.5f, y = cy - 0.5f;
+    const float radius = std::abs(ax) + std::abs(ay);
+    const float w = particle ? radius : std::abs(ax) + std::abs(bx);
+    const float h = particle ? radius : std::abs(ay) + std::abs(by);
+    if (x-w < clip.mX || y-h < clip.mY || x+w >= clip.mX+clip.mWidth || y+h >= clip.mY+clip.mHeight)
+        return false;
+    GLInterface* gl = static_cast<GLImage*>(g->mDestImage)->mGLInterface;
+    if (mTriangleCount) DrawGroup(g);
+    PvzpSandImageIfNeeded(image);
+    auto* mem = static_cast<MemoryImage*>(image);
+    if (!gl->CreateImageTexture(mem) || mem->mRenderData->mTextures.size() != 1) return false;
+    const auto& piece = mem->mRenderData->mTextures.front();
+    const float du = 1.0f / piece.mWidth, dv = 1.0f / piece.mHeight;
+    Vulkan::Sprite s{{ax,ay,bx,by},{x,y},color.ToGLColor(),0,
+        {src.mX*du,src.mY*dv,(src.mX+src.mWidth)*du,(src.mY+src.mHeight)*dv},
+        {du*0.5f,dv*0.5f,(image->GetWidth()-0.5f)*du,(image->GetHeight()-0.5f)*dv}};
+    image->mDrawn = true;
+    Vulkan::drainLegacy();
+    Vulkan::sprite(s,piece.mTexture,mode==Graphics::DRAWMODE_ADDITIVE,g->mLinearBlend,
+        (mem->mRenderFlags & RenderImageFlag_Repeat)==0,Vulkan::sharpness(),particle);
+    return true;
+}
+#endif
+
 void PvzpTriangleGroup::AddTriangle(Graphics* g, Image* theImage, const SexyMatrix3& theMatrix, const Rect& theClipRect, const Color& theColor, int theDrawMode, const Rect& theSrcRect)
 {
 	PVZP_ASSERT(theImage != nullptr);
 
+#ifdef PVZP_VULKAN
+	if (Vulkan::active())
+	{
+		float w = theSrcRect.mWidth * 0.5f, h = theSrcRect.mHeight * 0.5f;
+		if (TryInstance(g, theImage, theSrcRect, theClipRect, theColor, theDrawMode, theMatrix.m02, theMatrix.m12,
+			theMatrix.m00*w, theMatrix.m10*w, theMatrix.m01*h, theMatrix.m11*h, false)) return;
+	}
+#endif
 	if (mTriangleCount > 0 && mImage != theImage)
 		DrawGroup(g);
 	if (mTriangleCount > 0 && mDrawMode != theDrawMode && !CanMixTriangleDrawModes(g))

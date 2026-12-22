@@ -3,7 +3,15 @@
     "libjpeg-turbo",
     "libopenmpt",
     "libpng",
-    "sdl3",
+    {
+      "name": "sdl3",
+      "platform": "!android"
+    },
+    {
+      "name": "sdl3",
+      "platform": "android",
+      "features": ["vulkan"]
+    },
     "sdl3-mixer",
     "zlib"
   ]

@@ -37,6 +37,9 @@
 #include <cstdlib>
 #include <cstring>
 #include "Custom/CustomConfig.h"
+#ifdef PVZP_VULKAN
+#include "graphics/VkRenderer.h"
+#endif
 #include <chrono>
 #include <charconv>
 #include <filesystem>
@@ -438,6 +441,13 @@ void SexyAppBase::ApplySwapInterval()
 #ifndef __EMSCRIPTEN__
 #ifndef __SWITCH__
 	int vsyncMode = PvzCustom::GetEffectiveVsyncMode();
+#ifdef PVZP_VULKAN
+	if (Vulkan::active())
+	{
+		Vulkan::setVsync(vsyncMode);
+		return;
+	}
+#endif
 	if (vsyncMode == 0)
 	{
 		SDL_GL_SetSwapInterval(0);

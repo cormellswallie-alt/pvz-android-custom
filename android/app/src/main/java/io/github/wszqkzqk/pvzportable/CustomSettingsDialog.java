@@ -99,6 +99,7 @@ public final class CustomSettingsDialog {
     private Switch swShowPlantStackHud;
     private Spinner spDisplayScaleMode;
     private TextView tvDisplayScaleDesc;
+    private Spinner spRenderBackend;
     private Spinner spRenderSharpness;
     private TextView tvSharpnessDesc;
     private Spinner spTargetFps;
@@ -543,7 +544,13 @@ public final class CustomSettingsDialog {
         panel.addView(c1);
 
         // Card 1.5: Graphics Clarity, Aspect Ratio & High-FPS Engine
-        LinearLayout cDisplay = makeCard("画质清晰度、画面比例与高帧率引擎", "全面优化模糊、拉伸、掉帧与帧上限，保存后即时生效", COLOR_CYAN);
+        LinearLayout cDisplay = makeCard("画质清晰度、画面比例与高帧率引擎", "切换图形后端需退出并重启游戏，其他显示设置保存后生效", COLOR_CYAN);
+        spRenderBackend = addSpinnerRow(cDisplay, "图形后端", new String[]{"自动 · 优先 Vulkan", "兼容 · OpenGL ES 2.0"});
+        String backendNote = "Vulkan 初始化失败时自动使用 OpenGL ES 2.0。若显示异常，请在启动前选择兼容模式。";
+        if (isInGame) {
+            backendNote = "当前使用 " + (CustomConfigBridge.nativeUsingVulkan() ? "Vulkan" : "OpenGL ES 2.0") + "。" + backendNote;
+        }
+        cDisplay.addView(makeNoteText(backendNote));
         spDisplayScaleMode = addSpinnerRow(cDisplay, "画面比例与防拉伸适配", CustomConfigCatalog.DISPLAY_SCALE_MODE_NAMES);
         tvDisplayScaleDesc = makeNoteText("");
         cDisplay.addView(tvDisplayScaleDesc);
@@ -2185,6 +2192,7 @@ public final class CustomSettingsDialog {
             swEnabled.setChecked(config.optBoolean("enabled", true));
             swShowPlantStackHud.setChecked(config.optBoolean("showPlantStackHud", true));
             int scaleMode = clampInt(config.optInt("displayScaleMode", 0), 0, CustomConfigCatalog.DISPLAY_SCALE_MODE_NAMES.length - 1);
+            spRenderBackend.setSelection(clampInt(config.optInt("renderBackend", 0), 0, 1));
             spDisplayScaleMode.setSelection(scaleMode);
             tvDisplayScaleDesc.setText(CustomConfigCatalog.DISPLAY_SCALE_MODE_DESCS[scaleMode]);
             int sharpMode = clampInt(config.optInt("renderSharpness", 1), 0, CustomConfigCatalog.RENDER_SHARPNESS_NAMES.length - 1);
@@ -2326,6 +2334,7 @@ public final class CustomSettingsDialog {
             int scaleModeOut = spDisplayScaleMode.getSelectedItemPosition();
             config.put("displayScaleMode", scaleModeOut);
             config.put("stretchFullscreen", scaleModeOut == 3);
+            config.put("renderBackend", spRenderBackend.getSelectedItemPosition());
             config.put("renderSharpness", spRenderSharpness.getSelectedItemPosition());
             int fpsIdx = spTargetFps.getSelectedItemPosition();
             int fpsVal = (fpsIdx >= 0 && fpsIdx < CustomConfigCatalog.TARGET_FPS_VALUES.length)
